@@ -27,6 +27,8 @@ struct MapControls: View {
                 // 顯示按下後會切換到的模式。
                 RoundControl { Text(map.dimension == .flat ? "3D" : "2D") }
             }
+            .disabled(PowerMonitor.shared.detail != .full)
+            .opacity(PowerMonitor.shared.detail == .full ? 1 : 0.5)
             .accessibilityLabel(map.dimension == .flat ? "切換到 3D" : "切換到 2D")
 
             Button(action: locate) {

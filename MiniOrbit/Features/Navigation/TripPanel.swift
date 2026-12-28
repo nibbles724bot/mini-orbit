@@ -16,6 +16,11 @@ struct TripPanel: View {
 
     private func content(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let notice = PowerMonitor.shared.detail.notice {
+                Label(notice, systemImage: "bolt.slash")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             if navigation.phase == .rerouting {
                 Label("重新規劃路線中…", systemImage: "arrow.triangle.2.circlepath")
                     .font(.subheadline)

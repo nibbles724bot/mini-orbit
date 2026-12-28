@@ -32,6 +32,7 @@ struct MapScreen: View {
                 model: map,
                 layout: verticalSizeClass == .compact ? .phoneLandscape : .phone,
                 theme: AppSettings.shared.theme,
+                detail: PowerMonitor.shared.detail,
                 dimension: map.dimension,
                 tracking: map.tracking,
                 places: navigation.destination.map { [$0] } ?? map.places,

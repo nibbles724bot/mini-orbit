@@ -15,6 +15,7 @@ struct CarPlayMapView: View {
                 model: map,
                 layout: settings.usesRoundCarDisplay ? .roundCar(size: proxy.size) : .car,
                 theme: settings.theme,
+                detail: PowerMonitor.shared.detail,
                 dimension: map.dimension,
                 tracking: map.tracking,
                 places: navigation.destination.map { [$0] } ?? [],

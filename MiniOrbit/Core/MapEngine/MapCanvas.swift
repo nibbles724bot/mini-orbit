@@ -54,6 +54,7 @@ struct MapCanvas: UIViewRepresentable {
     let model: MapModel
     let layout: MapLayout
     let theme: ThemeStyle
+    let detail: MapDetail
     // 以值傳入，讓 SwiftUI 在這些狀態改變時呼叫 updateUIView。
     let dimension: MapDimension
     let tracking: MapTracking
@@ -99,12 +100,14 @@ struct MapCanvas: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.layout = layout
         coordinator.apply(theme: theme, to: view)
+        coordinator.apply(detail: detail, to: view)
         coordinator.apply(places: places, to: view)
         coordinator.apply(routes: routes, selected: selectedRouteID, to: view)
         coordinator.apply(signals: signals, to: view)
         coordinator.apply(vehicle: vehicle, to: view)
         coordinator.apply(tracking: tracking, to: view)
-        coordinator.apply(dimension: dimension, to: view)
+        // 省電時暫時改為平面，恢復後回到使用者選擇的模式。
+        coordinator.apply(dimension: detail == .full ? dimension : .flat, to: view)
         coordinator.apply(focus: focus, to: view)
         coordinator.apply(selection: selection, to: view)
     }
@@ -116,6 +119,8 @@ struct MapCanvas: UIViewRepresentable {
         private let model: MapModel
         var layout: MapLayout
         private var theme: ThemeStyle
+        private var detail = MapDetail.full
+        private var lastVehicleUpdate = Date.distantPast
         // 記住已套用的值，避免重複套用而打斷使用者手勢。
         private var appliedDimension = MapDimension.flat
         private var appliedTracking = MapTracking.none
@@ -153,6 +158,14 @@ struct MapCanvas: UIViewRepresentable {
             if let vehicle {
                 view.view(for: vehicle)?.image = VehicleAnnotation.image(color: theme.palette.route)
             }
+        }
+
+        func apply(detail: MapDetail, to view: MKMapView) {
+            guard detail != self.detail else { return }
+            self.detail = detail
+            view.preferredConfiguration = MKStandardMapConfiguration(
+                elevationStyle: detail == .full ? .realistic : .flat
+            )
         }
 
         func apply(places: [Place], to view: MKMapView) {
@@ -264,9 +277,11 @@ struct MapCanvas: UIViewRepresentable {
                 return
             }
             if let vehicle {
-                guard location !== vehicle.location else { return }
+                guard location !== vehicle.location,
+                      Date.now.timeIntervalSince(lastVehicleUpdate) >= detail.updateInterval else { return }
+                lastVehicleUpdate = .now
                 UIView.animate(
-                    withDuration: 0.9,
+                    withDuration: detail == .full ? 0.9 : 0,
                     delay: 0,
                     options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]
                 ) {
@@ -374,7 +389,8 @@ struct MapCanvas: UIViewRepresentable {
             guard !isFollowingVehicle else { return }
 
             let actual = MapDimension(pitch: mapView.camera.pitch)
-            if actual != appliedDimension {
+            // 省電時的平面視角不是使用者選的，不寫回。
+            if detail == .full, actual != appliedDimension {
                 appliedDimension = actual
                 Task { model.dimension = actual }
             }

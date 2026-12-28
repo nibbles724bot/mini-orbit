@@ -15,6 +15,19 @@ final class MapStateTests: XCTestCase {
         XCTAssertEqual(MapDimension.flat.cameraDistance(from: 500_000), 500_000)
     }
 
+    func testMapDetailFollowsHeatAndBattery() {
+        func detail(_ state: ProcessInfo.ThermalState, low: Bool = false, battery: Float = 0.8, charging: Bool = false) -> MapDetail {
+            MapDetail(thermalState: state, isLowPowerMode: low, batteryLevel: battery, isCharging: charging)
+        }
+        XCTAssertEqual(detail(.fair), .full)
+        XCTAssertEqual(detail(.serious, charging: true), .minimal)
+        XCTAssertEqual(detail(.nominal, low: true), .reduced)
+        XCTAssertEqual(detail(.nominal, battery: 0.15), .reduced)
+        XCTAssertEqual(detail(.nominal, battery: 0.15, charging: true), .full)
+        // 模擬器讀不到電量。
+        XCTAssertEqual(detail(.nominal, battery: -1), .full)
+    }
+
     func testLocateButtonCycle() {
         XCTAssertEqual(MapTracking.none.next, .follow)
         XCTAssertEqual(MapTracking.follow.next, .heading)
