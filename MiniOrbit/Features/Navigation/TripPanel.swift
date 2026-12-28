@@ -5,6 +5,7 @@ struct TripPanel: View {
     let navigation: NavigationSession
     let fields: [TripField]
     let location: CLLocation?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // 塞車或收不到 GPS 時沒有新位置，仍要定時更新抵達時間與訊號狀態。
@@ -23,6 +24,10 @@ struct TripPanel: View {
                     .font(.subheadline)
             } else if let message = navigation.message {
                 Text(message).font(.subheadline)
+            } else if navigation.simulator.isRunning {
+                Label("模擬行駛中，非實際位置", systemImage: "play.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
 
             if navigation.phase == .arrived {
@@ -34,7 +39,10 @@ struct TripPanel: View {
                         .buttonStyle(.borderedProminent)
                 }
             } else if let guidance = navigation.guidance {
-                HStack(spacing: 12) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
                     VStack(alignment: .leading, spacing: 2) {
                         // 第一項放大，其餘排成一行。
                         if let first = fields.first {
@@ -47,7 +55,7 @@ struct TripPanel: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     if navigation.simulator.isRunning {
                         Button("\(Int(navigation.simulator.rate))×") { navigation.simulator.toggleRate() }
                             .buttonStyle(.bordered)

@@ -38,6 +38,8 @@ final class NavigationSession {
     @ObservationIgnored private var nextReroute = Date.distantPast
 
     @ObservationIgnored private var failedReroutes = 0
+    @ObservationIgnored private var timeoutTask: Task<Void, Never>?
+    @ObservationIgnored private let rerouteTimeout: TimeInterval
 
     private static let rerouteInterval: TimeInterval = 10
     private static let maxRerouteInterval: TimeInterval = 60
@@ -46,7 +48,13 @@ final class NavigationSession {
     var isDriving: Bool { phase.isDriving }
     var selectedRoute: RoutePlan? { routes.first { $0.id == selectedRouteID } }
 
-    init(location: LocationEngine, router: RouteProviding, voice: SpeechOutput) {
+    init(
+        location: LocationEngine,
+        router: RouteProviding,
+        voice: SpeechOutput,
+        rerouteTimeout: TimeInterval = 20
+    ) {
+        self.rerouteTimeout = rerouteTimeout
         self.location = location
         self.router = router
         self.voice = voice
@@ -104,6 +112,7 @@ final class NavigationSession {
 
     func stop() {
         task?.cancel()
+        timeoutTask?.cancel()
         voice.stop()
         endDrive()
         location.endSimulation()
@@ -119,7 +128,8 @@ final class NavigationSession {
     /// 重播目前的指示。
     func repeatInstruction() {
         guard phase == .navigating, let guidance else { return }
-        say("\(DistanceText.string(meters: guidance.distanceToManeuver))後，\(guidance.instruction)")
+        let distance = DistanceText.string(meters: guidance.distanceToManeuver)
+        say(guidance.isImminent ? guidance.instruction : "\(distance)後，\(guidance.instruction)")
     }
 
     private func loadRoutes(
@@ -225,17 +235,30 @@ final class NavigationSession {
         task = Task {
             let route = (try? await router.routes(from: update.coordinate, to: destination.coordinate))?.first
             guard !Task.isCancelled else { return }
-            phase = .navigating
+            timeoutTask?.cancel()
             if let route {
+                phase = .navigating
                 failedReroutes = 0
                 message = nil
                 follow(route)
                 say("已重新規劃路線")
             } else {
-                failedReroutes += 1
-                message = "暫時無法重新規劃，將自動重試"
+                rerouteFailed()
             }
         }
+        // 訊號不良時 MapKit 可能遲遲不回應，不能讓導航停在重新規劃。
+        timeoutTask = Task {
+            try? await Task.sleep(for: .seconds(rerouteTimeout))
+            guard !Task.isCancelled, phase == .rerouting else { return }
+            task?.cancel()
+            rerouteFailed()
+        }
+    }
+
+    private func rerouteFailed() {
+        phase = .navigating
+        failedReroutes += 1
+        message = "暫時無法重新規劃，將自動重試"
     }
 
     private func say(_ text: String) {

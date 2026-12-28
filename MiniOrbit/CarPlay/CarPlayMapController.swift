@@ -16,6 +16,7 @@ final class CarPlayMapController: NSObject {
     private let manager: CarPlayNavigationManager
     private var search: CarPlaySearch?
     private var hasPushedTemplate = false
+    private var showsProblem = false
     private var isObserving = false
     private var shownPhase: NavigationSession.Phase?
     private var shownMute: Bool?
@@ -90,6 +91,11 @@ final class CarPlayMapController: NSObject {
             map.endDriving(hasLocation: location.current != nil)
         }
 
+        // 例如在手機上重試成功後，車機的錯誤提示就不該留著。
+        if showsProblem {
+            showsProblem = false
+            interface?.dismissTemplate(animated: true, completion: nil)
+        }
         if phase != .idle { returnToMap() }
         guard phase == .preview else { return }
         if navigation.routes.isEmpty {
@@ -147,8 +153,12 @@ final class CarPlayMapController: NSObject {
     }
 
     private func showProblem(_ text: String) {
+        // CarPlay 同時只能顯示一個提示。
+        guard !showsProblem else { return }
+        showsProblem = true
         let action = CPAlertAction(title: "好", style: .default) { [weak self] _ in
             guard let self else { return }
+            self.showsProblem = false
             self.interface?.dismissTemplate(animated: true, completion: nil)
             if self.navigation.phase == .preview, self.navigation.routes.isEmpty { self.navigation.stop() }
         }

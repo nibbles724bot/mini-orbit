@@ -23,6 +23,8 @@ final class LocationEngine: NSObject {
         super.init()
         setPrecision(navigating: false)
         manager.activityType = .automotiveNavigation
+        // 系統自動暫停後不會自行恢復，位置會停在舊的地方。
+        manager.pausesLocationUpdatesAutomatically = false
         // 設定 delegate 後系統會立即回報目前的權限狀態。
         manager.delegate = self
     }
@@ -43,7 +45,6 @@ final class LocationEngine: NSObject {
         }
         manager.allowsBackgroundLocationUpdates = navigating
         manager.showsBackgroundLocationIndicator = navigating
-        manager.pausesLocationUpdatesAutomatically = !navigating
     }
 
     /// 導航時不設距離門檻，停車後時速才會歸零；平時降低精度以省電。

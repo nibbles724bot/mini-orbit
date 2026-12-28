@@ -10,6 +10,9 @@ struct Guidance: Equatable {
     var distanceToManeuver: Double
     var remainingDistance: Double
     var remainingTime: TimeInterval
+
+    /// 近到不需要再報距離，避免出現「0 公尺後」。
+    var isImminent: Bool { distanceToManeuver < 15 }
 }
 
 /// 把一連串位置轉成導航進度與事件。不碰畫面、GPS 或網路，可完全離線測試。

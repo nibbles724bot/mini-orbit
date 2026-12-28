@@ -17,7 +17,7 @@ struct ManeuverBanner: View {
                 .frame(width: 48)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(DistanceText.string(meters: guidance.distanceToManeuver))
+                Text(guidance.isImminent ? "現在" : DistanceText.string(meters: guidance.distanceToManeuver))
                     .font(.title.bold().monospacedDigit())
                 Text(guidance.instruction)
                     .font(.headline)

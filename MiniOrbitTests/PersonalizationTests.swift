@@ -28,6 +28,16 @@ final class PersonalizationTests: XCTestCase {
         XCTAssertTrue(FavoritesStore(defaults: defaults).routes.isEmpty)
     }
 
+    func testUnreadableFavoritesAreKept() {
+        let defaults = Fixture.defaults()
+        let damaged = Data("damaged".utf8)
+        defaults.set(damaged, forKey: "favoritePlaces")
+        let store = FavoritesStore(defaults: defaults)
+        XCTAssertTrue(store.places.isEmpty)
+        store.toggle(destination)
+        XCTAssertEqual(defaults.data(forKey: "favoritePlaces.unreadable"), damaged)
+    }
+
     func testSettingsPersistAndKeepOneField() {
         let defaults = Fixture.defaults()
         let settings = AppSettings(defaults: defaults)

@@ -8,8 +8,16 @@ final class NavigationSessionTests: XCTestCase {
     private let location = LocationEngine()
     private let destination = Place(name: "終點", address: "", coordinate: Fixture.point(north: 2000, east: 1000))
 
-    private func drivingSession(_ router: FakeRouter) async throws -> NavigationSession {
-        let session = NavigationSession(location: location, router: router, voice: voice)
+    private func drivingSession(
+        _ router: RouteProviding,
+        rerouteTimeout: TimeInterval = 20
+    ) async throws -> NavigationSession {
+        let session = NavigationSession(
+            location: location,
+            router: router,
+            voice: voice,
+            rerouteTimeout: rerouteTimeout
+        )
         session.replay(SimulatedTrack(route: Fixture.route()))
         try await wait { session.phase == .navigating }
         // 停掉自動行駛，改由測試逐點送出位置。
@@ -77,6 +85,24 @@ final class NavigationSessionTests: XCTestCase {
         XCTAssertNotNil(session.message)
         drive(north: 520, east: 0, time: 4)
         XCTAssertNil(session.message)
+        session.stop()
+    }
+
+    func testStalledRerouteTimesOut() async throws {
+        let session = try await drivingSession(StalledRouter(first: [Fixture.route()]), rerouteTimeout: 0.1)
+        drive(north: 500, east: 0, time: 0)
+        for time in 1...3 { drive(north: 500, east: 200, time: Double(time)) }
+        XCTAssertEqual(session.phase, .rerouting)
+        try await wait { session.phase == .navigating }
+        XCTAssertNotNil(session.message)
+        session.stop()
+    }
+
+    func testRepeatOmitsDistanceAtTheTurn() async throws {
+        let session = try await drivingSession(FakeRouter([[Fixture.route()]]))
+        drive(north: 1995, east: 0, time: 0)
+        session.repeatInstruction()
+        XCTAssertEqual(voice.spoken.last, "右轉")
         session.stop()
     }
 

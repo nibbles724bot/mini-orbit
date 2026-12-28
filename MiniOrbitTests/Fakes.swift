@@ -14,6 +14,23 @@ final class FakeRouter: RouteProviding {
     }
 }
 
+/// 永遠不回應，直到被取消。
+@MainActor
+final class StalledRouter: RouteProviding {
+    var first: [RoutePlan]?
+
+    init(first: [RoutePlan]) { self.first = first }
+
+    func routes(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) async throws -> [RoutePlan] {
+        if let first {
+            self.first = nil
+            return first
+        }
+        try await Task.sleep(for: .seconds(3600))
+        return []
+    }
+}
+
 @MainActor
 final class FakeVoice: SpeechOutput {
     private(set) var spoken: [String] = []

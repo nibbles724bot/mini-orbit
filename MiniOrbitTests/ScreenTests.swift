@@ -58,6 +58,11 @@ final class ScreenTests: XCTestCase {
         XCTAssertEqual(renderer.strokeColor, Palette.sport.route)
         try save(window, as: "driving-sport")
 
+        window.traitOverrides.verticalSizeClass = .compact
+        window.frame = CGRect(x: 0, y: 0, width: 844, height: 390)
+        try await Task.sleep(for: .seconds(1))
+        try save(window, as: "driving-landscape")
+
         navigation.stop()
         try await Task.sleep(for: .seconds(1))
         XCTAssertTrue(mapView.showsUserLocation)

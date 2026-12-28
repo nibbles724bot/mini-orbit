@@ -117,9 +117,12 @@ final class FavoritesStore {
 
     /// 同一條路重新規劃後 ID 會不同，因此比較路徑本身。
     func isSaved(_ route: RoutePlan) -> Bool {
-        let latitudes = route.geometry.coordinates.map(\.latitude)
-        let longitudes = route.geometry.coordinates.map(\.longitude)
-        return routes.contains { $0.latitudes == latitudes && $0.longitudes == longitudes }
+        let coordinates = route.geometry.coordinates
+        return routes.contains { saved in
+            saved.latitudes.count == coordinates.count
+                && zip(saved.latitudes, coordinates).allSatisfy { $0 == $1.latitude }
+                && zip(saved.longitudes, coordinates).allSatisfy { $0 == $1.longitude }
+        }
     }
 
     func rename(_ id: UUID, to name: String) {
@@ -144,7 +147,10 @@ final class FavoritesStore {
 
     private static func load<Item: Decodable>(_ key: String, from defaults: UserDefaults) -> [Item] {
         guard let data = defaults.data(forKey: key) else { return [] }
-        return (try? JSONDecoder().decode([Item].self, from: data)) ?? []
+        if let items = try? JSONDecoder().decode([Item].self, from: data) { return items }
+        // 讀不出來時另存一份，否則下次儲存會把原資料蓋掉。
+        defaults.set(data, forKey: "\(key).unreadable")
+        return []
     }
 
     private func save<Item: Encodable>(_ items: [Item], as key: String) {

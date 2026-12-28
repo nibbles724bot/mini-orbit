@@ -17,6 +17,14 @@ struct MapLayout {
         side: 16,
         fitPadding: UIEdgeInsets(top: 140, left: 60, bottom: 300, right: 90)
     )
+    /// 橫放時面板在左側。
+    static let phoneLandscape = MapLayout(
+        top: 8,
+        bottom: 8,
+        bottomWithSelection: 8,
+        side: 16,
+        fitPadding: UIEdgeInsets(top: 30, left: 430, bottom: 30, right: 90)
+    )
     /// CarPlay 會用安全區域回報面板位置，只需少量留白。
     static let car = MapLayout(
         top: 8,

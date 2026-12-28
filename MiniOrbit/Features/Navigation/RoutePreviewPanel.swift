@@ -3,6 +3,7 @@ import SwiftUI
 struct RoutePreviewPanel: View {
     let navigation: NavigationSession
     let favorites: FavoritesStore
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -45,7 +46,10 @@ struct RoutePreviewPanel: View {
                         navigation.select(route)
                     }
                 }
-                HStack(spacing: 12) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
                     Button { navigation.start(simulated: false) } label: {
                         Label("開始導航", systemImage: "location.north.fill")
                             .frame(maxWidth: .infinity)

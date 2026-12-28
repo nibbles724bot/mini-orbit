@@ -14,6 +14,7 @@ struct MapScreen: View {
     @State private var showsGPXImporter = false
     @State private var showsSettings = false
     @State private var showsGPXError = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
@@ -29,7 +30,7 @@ struct MapScreen: View {
         ZStack {
             MapCanvas(
                 model: map,
-                layout: .phone,
+                layout: verticalSizeClass == .compact ? .phoneLandscape : .phone,
                 theme: AppSettings.shared.theme,
                 dimension: map.dimension,
                 tracking: map.tracking,
@@ -42,21 +43,32 @@ struct MapScreen: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 12) {
-                topPanel.frame(maxWidth: Self.panelWidth)
-                Spacer(minLength: 0)
-                HStack {
-                    Spacer()
-                    MapControls(
-                        map: map,
-                        importGPX: navigation.phase == .idle ? { showsGPXImporter = true } : nil,
-                        openSettings: { showsSettings = true },
-                        locate: locate
-                    )
+            Group {
+                if verticalSizeClass == .compact {
+                    // 橫放時高度不足以上下堆疊，面板靠左、按鈕靠右。
+                    HStack(alignment: .bottom, spacing: 12) {
+                        VStack(spacing: 8) {
+                            topPanel
+                            Spacer(minLength: 0)
+                            bottomPanel
+                        }
+                        .frame(maxWidth: 400)
+                        Spacer(minLength: 0)
+                        controls
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        topPanel.frame(maxWidth: Self.panelWidth)
+                        Spacer(minLength: 0)
+                        HStack {
+                            Spacer()
+                            controls
+                        }
+                        bottomPanel.frame(maxWidth: Self.panelWidth)
+                    }
                 }
-                bottomPanel.frame(maxWidth: Self.panelWidth)
             }
-            .padding(16)
+            .padding(verticalSizeClass == .compact ? 8 : 16)
             .animation(reduceMotion ? nil : .snappy, value: map.selection)
             .animation(reduceMotion ? nil : .snappy, value: navigation.phase)
         }
@@ -97,6 +109,15 @@ struct MapScreen: View {
         } message: {
             Text("請在「設定」中允許 Mini Orbit 使用你的位置。")
         }
+    }
+
+    private var controls: some View {
+        MapControls(
+            map: map,
+            importGPX: navigation.phase == .idle ? { showsGPXImporter = true } : nil,
+            openSettings: { showsSettings = true },
+            locate: locate
+        )
     }
 
     @ViewBuilder
