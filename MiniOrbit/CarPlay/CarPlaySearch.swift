@@ -27,7 +27,7 @@ final class CarPlaySearch: NSObject {
     }
 }
 
-extension CarPlaySearch: CPSearchTemplateDelegate {
+extension CarPlaySearch: @preconcurrency CPSearchTemplateDelegate {
     func searchTemplate(
         _ searchTemplate: CPSearchTemplate,
         updatedSearchText searchText: String,

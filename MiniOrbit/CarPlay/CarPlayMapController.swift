@@ -214,7 +214,7 @@ final class CarPlayMapController: NSObject {
     }
 }
 
-extension CarPlayMapController: CPMapTemplateDelegate {
+extension CarPlayMapController: @preconcurrency CPMapTemplateDelegate {
     func mapTemplate(_ template: CPMapTemplate, selectedPreviewFor trip: CPTrip, using choice: CPRouteChoice) {
         if let route = manager.route(for: choice) { navigation.select(route) }
     }
