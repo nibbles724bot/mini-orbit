@@ -16,6 +16,7 @@ struct CarPlayMapView: View {
                 layout: settings.usesRoundCarDisplay ? .roundCar(size: proxy.size) : .car,
                 theme: settings.theme,
                 detail: PowerMonitor.shared.detail,
+                showsTraffic: settings.showsTraffic,
                 dimension: map.dimension,
                 tracking: map.tracking,
                 places: navigation.destination.map { [$0] } ?? [],
@@ -35,7 +36,7 @@ struct CarPlayMapView: View {
         .ignoresSafeArea()
         .overlay(alignment: .bottomLeading) {
             if navigation.isActive {
-                RoadInfoView(road: navigation.road, speed: location.current?.speed, allowsLevelChoice: false)
+                RoadInfoView(road: navigation.road, speed: navigation.isCoasting ? nil : location.current?.speed, allowsLevelChoice: false)
                     .padding(settings.usesRoundCarDisplay ? 48 : 8)
             }
         }

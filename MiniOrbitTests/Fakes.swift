@@ -37,3 +37,15 @@ final class FakeVoice: SpeechOutput {
     func speak(_ text: String, interrupting: Bool) { spoken.append(text) }
     func stop() {}
 }
+
+@MainActor
+struct FakeCameras: SpeedCameraProviding {
+    let items: [SpeedCamera]
+    func cameras() async -> [SpeedCamera]? { items }
+}
+
+@MainActor
+struct FixedRoads: RoadDataProviding {
+    let result: RoadNetwork
+    func network(along path: [CLLocationCoordinate2D]) async throws -> RoadNetwork { result }
+}

@@ -21,7 +21,7 @@ struct SearchPanel: View {
             } else if isFocused, !search.suggestions.isEmpty {
                 Divider()
                 suggestionList
-            } else if isFocused, search.query.isEmpty, !(favorites.places.isEmpty && favorites.routes.isEmpty) {
+            } else if isFocused, search.query.isEmpty, !favorites.isEmpty {
                 Divider()
                 FavoritesList(
                     favorites: favorites,

@@ -15,7 +15,7 @@ final class LocationEngine: NSObject {
     /// 直接回呼而不經由畫面更新，背景導航時才不會中斷。
     @ObservationIgnored var onUpdate: ((CLLocation) -> Void)?
 
-    @ObservationIgnored private var isSimulating = false
+    @ObservationIgnored private(set) var isSimulating = false
     @ObservationIgnored private var live: CLLocation?
     @ObservationIgnored private let manager = CLLocationManager()
 

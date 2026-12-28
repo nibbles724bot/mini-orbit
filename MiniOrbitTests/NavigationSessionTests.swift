@@ -127,6 +127,66 @@ final class NavigationSessionTests: XCTestCase {
         session.stop()
     }
 
+    /// 使用真實定位流程（非模擬），由測試送出位置。
+    private func liveSession(_ router: FakeRouter) async throws -> NavigationSession {
+        let session = NavigationSession(location: location, router: router, voice: voice)
+        drive(north: 0, east: 0, time: 0)
+        session.plan(to: destination)
+        try await wait { session.phase == .preview }
+        session.start(simulated: false)
+        return session
+    }
+
+    func testCoastsThroughTunnel() async throws {
+        let session = try await liveSession(FakeRouter([[Fixture.route()]]))
+        drive(north: 500, east: 0, time: 1)
+        session.coast(at: .now.addingTimeInterval(1))
+        XCTAssertFalse(session.isCoasting)
+
+        session.coast(at: .now.addingTimeInterval(60))
+        XCTAssertTrue(session.isCoasting)
+        XCTAssertEqual(session.guidance?.distanceToManeuver ?? 0, 900, accuracy: 15)
+        // 誤差過大的定位不會中斷推估。
+        location.publish(Fixture.fix(north: 0, east: 900, accuracy: 800, time: 61))
+        XCTAssertTrue(session.isCoasting)
+        // 不會推估到轉彎之後。
+        session.coast(at: .now.addingTimeInterval(600))
+        XCTAssertEqual(session.guidance?.distanceToManeuver ?? 0, 60, accuracy: 1)
+
+        // 推估過頭，訊號恢復後仍在路線上。
+        drive(north: 900, east: 0, time: 62)
+        XCTAssertFalse(session.isCoasting)
+        XCTAssertEqual(session.phase, .navigating)
+        XCTAssertEqual(session.guidance?.distanceToManeuver ?? 0, 1100, accuracy: 5)
+        session.stop()
+    }
+
+    func testStoppedCarDoesNotCoast() async throws {
+        let session = try await liveSession(FakeRouter([[Fixture.route()]]))
+        location.publish(Fixture.fix(north: 500, east: 0, speed: 0, time: 1))
+        session.coast(at: .now.addingTimeInterval(60))
+        XCTAssertFalse(session.isCoasting)
+        session.stop()
+    }
+
+    func testTravelTimeFollowsTraffic() async throws {
+        // 其餘 2 公里的最新時間為 600 秒；長度不同的路線不採用。
+        func remaining(_ length: Double, _ time: TimeInterval) -> RoutePlan {
+            RoutePlan(
+                name: "", travelTime: time, hasTolls: false,
+                geometry: RouteGeometry(coordinates: [Fixture.origin, Fixture.point(north: length, east: 0)]), steps: []
+            )
+        }
+        let router = FakeRouter([[Fixture.route()], [remaining(5000, 100), remaining(2000, 600)]])
+        let session = try await liveSession(router)
+        drive(north: 900, east: 0, time: 1)
+        XCTAssertEqual(session.guidance?.remainingTime ?? 0, 210, accuracy: 3)
+        drive(north: 1000, east: 0, time: 302)
+        try await wait { (session.guidance?.remainingTime ?? 0) > 500 }
+        XCTAssertEqual(session.guidance?.remainingTime ?? 0, 600, accuracy: 3)
+        session.stop()
+    }
+
     func testBackgroundModesAreDeclared() {
         let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]
         XCTAssertEqual(Set(modes ?? []), ["location", "audio"])

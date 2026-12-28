@@ -12,7 +12,8 @@ final class ScreenTests: XCTestCase {
         let navigation = NavigationSession(
             location: location,
             router: FakeRouter([[Fixture.route(), Fixture.route()]]),
-            voice: FakeVoice()
+            voice: FakeVoice(),
+            road: Self.road()
         )
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
@@ -44,6 +45,9 @@ final class ScreenTests: XCTestCase {
         XCTAssertFalse(mapView.showsUserLocation)
         XCTAssertEqual(map.tracking, .heading)
         XCTAssertEqual(map.dimension, .tilted)
+        XCTAssertEqual(navigation.road.limit, 30)
+        XCTAssertNotNil(navigation.road.signalDistance)
+        XCTAssertNotNil(navigation.road.nextCamera)
         let vehicle = try XCTUnwrap(location.current?.coordinate)
         XCTAssertLessThan(mapView.camera.centerCoordinate.distance(to: vehicle), 60)
         XCTAssertGreaterThan(mapView.camera.pitch, 30)
@@ -67,6 +71,24 @@ final class ScreenTests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
         XCTAssertTrue(mapView.showsUserLocation)
         XCTAssertTrue(mapView.overlays.isEmpty)
+    }
+
+    /// 讓截圖包含速限、紅綠燈與測速照相。
+    private static func road() -> RoadGuide {
+        let way = RoadWay(
+            nodes: [1, 2, 3],
+            coordinates: [0, 350, 2000].map { Fixture.point(north: $0, east: 0) },
+            forwardLimit: 30, backwardLimit: 30, isOneway: false, layer: 0
+        )
+        let point = Fixture.point(north: 450, east: 8)
+        let camera = SpeedCamera(
+            latitude: point.latitude, longitude: point.longitude, address: "", limit: 30,
+            heading: nil, isTrunkRoad: false, isAverage: false, isElevated: false
+        )
+        return RoadGuide(
+            provider: FixedRoads(result: RoadNetwork(ways: [way], signals: [2: Fixture.point(north: 350, east: 0)])),
+            cameras: FakeCameras(items: [camera])
+        )
     }
 
     private func save(_ window: UIWindow, as name: String) throws {

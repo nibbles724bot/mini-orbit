@@ -12,6 +12,9 @@ struct FavoritesList: View {
                 ForEach(favorites.places) { saved in
                     row(saved.name, detail: saved.address, symbol: "star.fill") { choosePlace(saved.place) }
                 }
+                ForEach(favorites.unsavedRecents) { saved in
+                    row(saved.name, detail: saved.address, symbol: "clock") { choosePlace(saved.place) }
+                }
                 ForEach(favorites.routes) { route in
                     row(
                         route.name,

@@ -24,6 +24,9 @@ struct TripPanel: View {
             if navigation.phase == .rerouting {
                 Label("重新規劃路線中…", systemImage: "arrow.triangle.2.circlepath")
                     .font(.subheadline)
+            } else if navigation.isCoasting {
+                Label("GPS 訊號中斷，依車速推估位置", systemImage: "location.slash.fill")
+                    .font(.subheadline)
             } else if navigation.isActive, !navigation.simulator.isRunning, isSignalLost(now) {
                 Label("GPS 訊號中斷", systemImage: "location.slash.fill")
                     .font(.subheadline)
@@ -94,7 +97,7 @@ struct TripPanel: View {
         case .arrival: "\(arrival(guidance)) 抵達"
         case .time: DurationText.string(seconds: guidance.remainingTime)
         case .distance: DistanceText.string(meters: guidance.remainingDistance)
-        case .speed: SpeedText.string(metersPerSecond: location?.speed)
+        case .speed: SpeedText.string(metersPerSecond: navigation.isCoasting ? nil : location?.speed)
         }
     }
 

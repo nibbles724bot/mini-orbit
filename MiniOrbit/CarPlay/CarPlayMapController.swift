@@ -186,12 +186,15 @@ final class CarPlayMapController: NSObject {
     }
 
     private func openFavorites() {
-        // 車機會限制清單長度，先保留地點，再用剩下的額度放路線。
+        // 車機會限制清單長度，先保留地點與最近目的地，再用剩下的額度放路線。
         let limit = Int(CPListTemplate.maximumItemCount)
         let places = favorites.places.prefix(limit).map { saved in
             listItem(saved.name, detail: saved.address, symbol: "star.fill") { $0.navigation.plan(to: saved.place) }
         }
-        let routes = favorites.routes.prefix(max(limit - places.count, 0)).map { route in
+        let recents = favorites.unsavedRecents.prefix(max(limit - places.count, 0)).map { saved in
+            listItem(saved.name, detail: saved.address, symbol: "clock") { $0.navigation.plan(to: saved.place) }
+        }
+        let routes = favorites.routes.prefix(max(limit - places.count - recents.count, 0)).map { route in
             listItem(
                 route.name,
                 detail: DurationText.string(seconds: route.travelTime),
@@ -200,6 +203,7 @@ final class CarPlayMapController: NSObject {
         }
         let list = CPListTemplate(title: "常用", sections: [
             CPListSection(items: places, header: "常用地點", sectionIndexTitle: nil),
+            CPListSection(items: recents, header: "最近目的地", sectionIndexTitle: nil),
             CPListSection(items: routes, header: "最愛路線", sectionIndexTitle: nil),
         ].filter { !$0.items.isEmpty })
         list.emptyViewTitleVariants = ["還沒有常用地點"]

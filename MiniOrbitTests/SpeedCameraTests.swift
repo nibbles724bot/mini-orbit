@@ -4,18 +4,6 @@ import XCTest
 @testable import MiniOrbit
 
 @MainActor
-private struct FakeCameras: SpeedCameraProviding {
-    let items: [SpeedCamera]
-    func cameras() async -> [SpeedCamera]? { items }
-}
-
-@MainActor
-private struct FixedRoads: RoadDataProviding {
-    let result: RoadNetwork
-    func network(along path: [CLLocationCoordinate2D]) async throws -> RoadNetwork { result }
-}
-
-@MainActor
 final class SpeedCameraTests: XCTestCase {
     private let route = Fixture.route()
 

@@ -85,17 +85,37 @@ final class FavoritesStore {
         didSet { save(routes, as: Key.routes) }
     }
 
+    /// 最近導航過的目的地，新的在前。
+    private(set) var recents: [SavedPlace] {
+        didSet { save(recents, as: Key.recents) }
+    }
+    var isEmpty: Bool { places.isEmpty && routes.isEmpty && recents.isEmpty }
+    /// 已收藏的不重複列出。
+    var unsavedRecents: [SavedPlace] { recents.filter { !isSaved($0.place) } }
+
     @ObservationIgnored private let defaults: UserDefaults
+    private static let maxRecents = 10
 
     private enum Key {
         static let places = "favoritePlaces"
         static let routes = "favoriteRoutes"
+        static let recents = "recentPlaces"
     }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         places = Self.load(Key.places, from: defaults)
         routes = Self.load(Key.routes, from: defaults)
+        recents = Self.load(Key.recents, from: defaults)
+    }
+
+    func addRecent(_ place: Place) {
+        let others = recents.filter { !Self.isSame($0, place) }
+        recents = Array(([SavedPlace(place)] + others).prefix(Self.maxRecents))
+    }
+
+    func clearRecents() {
+        recents = []
     }
 
     func isSaved(_ place: Place) -> Bool {

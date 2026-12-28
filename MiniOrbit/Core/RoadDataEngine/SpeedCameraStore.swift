@@ -18,7 +18,7 @@ final class SpeedCameraStore: SpeedCameraProviding {
     func cameras() async -> [SpeedCamera]? {
         if loaded == nil { loaded = await Self.read(file) }
         if let loaded, Date.now.timeIntervalSince(loaded.date) < Self.lifetime { return loaded.cameras }
-        if let fresh = await Self.download(to: file) { loaded = (fresh, .now) }
+        if let fresh = await Self.download(from: Self.source, to: file) { loaded = (fresh, .now) }
         // 更新失敗時沿用舊資料。
         return loaded?.cameras
     }
@@ -31,7 +31,7 @@ final class SpeedCameraStore: SpeedCameraProviding {
         return cameras.isEmpty ? nil : (cameras, date)
     }
 
-    private nonisolated static func download(to file: URL) async -> [SpeedCamera]? {
+    private nonisolated static func download(from source: URL, to file: URL) async -> [SpeedCamera]? {
         let request = URLRequest(url: source, timeoutInterval: 20)
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,

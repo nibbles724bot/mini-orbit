@@ -55,6 +55,7 @@ struct MapCanvas: UIViewRepresentable {
     let layout: MapLayout
     let theme: ThemeStyle
     let detail: MapDetail
+    let showsTraffic: Bool
     // 以值傳入，讓 SwiftUI 在這些狀態改變時呼叫 updateUIView。
     let dimension: MapDimension
     let tracking: MapTracking
@@ -101,7 +102,7 @@ struct MapCanvas: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.layout = layout
         coordinator.apply(theme: theme, to: view)
-        coordinator.apply(detail: detail, to: view)
+        coordinator.apply(detail: detail, showsTraffic: showsTraffic, to: view)
         coordinator.apply(places: places, to: view)
         coordinator.apply(routes: routes, selected: selectedRouteID, to: view)
         coordinator.apply(signals: signals, to: view)
@@ -122,6 +123,7 @@ struct MapCanvas: UIViewRepresentable {
         var layout: MapLayout
         private var theme: ThemeStyle
         private var detail = MapDetail.full
+        private var showsTraffic = false
         private var lastVehicleUpdate = Date.distantPast
         // 記住已套用的值，避免重複套用而打斷使用者手勢。
         private var appliedDimension = MapDimension.flat
@@ -163,12 +165,13 @@ struct MapCanvas: UIViewRepresentable {
             }
         }
 
-        func apply(detail: MapDetail, to view: MKMapView) {
-            guard detail != self.detail else { return }
+        func apply(detail: MapDetail, showsTraffic: Bool, to view: MKMapView) {
+            guard detail != self.detail || showsTraffic != self.showsTraffic else { return }
             self.detail = detail
-            view.preferredConfiguration = MKStandardMapConfiguration(
-                elevationStyle: detail == .full ? .realistic : .flat
-            )
+            self.showsTraffic = showsTraffic
+            let configuration = MKStandardMapConfiguration(elevationStyle: detail == .full ? .realistic : .flat)
+            configuration.showsTraffic = showsTraffic && detail != .minimal
+            view.preferredConfiguration = configuration
         }
 
         func apply(places: [Place], to view: MKMapView) {

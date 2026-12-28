@@ -22,6 +22,10 @@ final class RoadGuide {
 
     @ObservationIgnored var isEnabled: () -> Bool = { true }
     @ObservationIgnored var warnsOfCameras: () -> Bool = { true }
+    @ObservationIgnored var warnsOfSpeeding: () -> Bool = { true }
+    @ObservationIgnored private var speedingSince: Date?
+    @ObservationIgnored private var hasWarnedOfSpeed = false
+    @ObservationIgnored private var failures = 0
     @ObservationIgnored private let provider: RoadDataProviding?
     @ObservationIgnored private let cameraProvider: SpeedCameraProviding?
     @ObservationIgnored private var allCameras: [RouteCamera] = []
@@ -40,6 +44,9 @@ final class RoadGuide {
     private static let lookahead = 4_000.0
     private static let signalRange = 500.0
     private static let retryInterval: TimeInterval = 30
+    /// 超過速限這麼多並持續一段時間才播報，避免超車或速限剛改變時一直提醒。
+    private static let speedTolerance = 10.0
+    private static let speedingDuration: TimeInterval = 5
 
     init(provider: RoadDataProviding?, cameras: SpeedCameraProviding? = nil) {
         self.provider = provider
@@ -56,9 +63,12 @@ final class RoadGuide {
     func stop() {
         reset()
         announced = []
+        hasWarnedOfSpeed = false
     }
 
     private func reset() {
+        speedingSince = nil
+        failures = 0
         task?.cancel()
         cameraTask?.cancel()
         cameraTask = nil
@@ -103,6 +113,25 @@ final class RoadGuide {
         announced.append(nextCamera.camera)
         let kind = nextCamera.camera.isAverage ? "區間測速" : "測速照相"
         return nextCamera.camera.limit.map { "前方\(kind)，速限\($0)" } ?? "前方\(kind)"
+    }
+
+    /// 持續超速時回傳要播報的內容。降到速限以下之前只提醒一次；推定的速限不提醒。
+    func takeSpeedAlert(speed: Double, at date: Date) -> String? {
+        guard let limit, !isLimitEstimated, warnsOfSpeeding() else {
+            speedingSince = nil
+            return nil
+        }
+        let excess = speed * 3.6 - Double(limit)
+        if excess <= 0 { hasWarnedOfSpeed = false }
+        guard excess > Self.speedTolerance else {
+            speedingSince = nil
+            return nil
+        }
+        let since = speedingSince ?? date
+        speedingSince = since
+        guard !hasWarnedOfSpeed, date.timeIntervalSince(since) >= Self.speedingDuration else { return nil }
+        hasWarnedOfSpeed = true
+        return "已超速，速限\(limit)"
     }
 
     private func updateCameras(_ features: RoadFeatures) {
@@ -166,7 +195,9 @@ final class RoadGuide {
             guard !Task.isCancelled else { return }
             guard let network else {
                 task = nil
-                retryAfter = .now.addingTimeInterval(Self.retryInterval)
+                // 公開伺服器忙線時逐步拉長間隔，最多 8 分鐘。
+                retryAfter = .now.addingTimeInterval(Self.retryInterval * pow(2, Double(min(failures, 4))))
+                failures += 1
                 return
             }
             let entries = features.mapValues(\.exitNodes)
@@ -183,6 +214,7 @@ final class RoadGuide {
             }.value
             guard !Task.isCancelled else { return }
             task = nil
+            failures = 0
             loadedUntil = range.upperBound
             for (level, section) in found {
                 var merged = features[level] ?? RoadFeatures()

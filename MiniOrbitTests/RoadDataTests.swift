@@ -220,6 +220,28 @@ final class RoadDataTests: XCTestCase {
         XCTAssertNil(guide.limit)
     }
 
+    func testSpeedingAlertNeedsSustainedExcess() async throws {
+        let guide = RoadGuide(provider: FakeRoads([RoadNetwork(ways: [way([(0, 0), (2000, 0)], limit: 50)])]))
+        guide.follow(route)
+        for _ in 0..<300 where guide.limit == nil { try await Task.sleep(for: .milliseconds(10)) }
+        func alert(_ kmh: Double, _ time: TimeInterval) -> String? {
+            guide.takeSpeedAlert(speed: kmh / 3.6, at: Date(timeIntervalSinceReferenceDate: time))
+        }
+        XCTAssertNil(alert(65, 0))
+        XCTAssertNil(alert(55, 3))
+        XCTAssertNil(alert(65, 4))
+        XCTAssertEqual(alert(65, 9), "已超速，速限50")
+        XCTAssertNil(alert(65, 20))
+        // 降到速限以下後重新計算。
+        XCTAssertNil(alert(48, 21))
+        XCTAssertNil(alert(65, 22))
+        XCTAssertNotNil(alert(65, 27))
+        guide.warnsOfSpeeding = { false }
+        XCTAssertNil(alert(48, 28))
+        XCTAssertNil(alert(65, 29))
+        XCTAssertNil(alert(65, 40))
+    }
+
     func testDisabledGuideSendsNothing() async throws {
         let provider = FakeRoads([RoadNetwork()])
         let guide = RoadGuide(provider: provider)

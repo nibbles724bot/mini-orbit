@@ -28,6 +28,22 @@ final class PersonalizationTests: XCTestCase {
         XCTAssertTrue(FavoritesStore(defaults: defaults).routes.isEmpty)
     }
 
+    func testRecentDestinations() {
+        let defaults = Fixture.defaults()
+        let store = FavoritesStore(defaults: defaults)
+        for index in 0..<12 {
+            store.addRecent(Place(name: "\(index)", address: "", coordinate: Fixture.point(north: Double(index) * 100, east: 0)))
+        }
+        // 再去一次會移到最前面，不重複。
+        store.addRecent(Place(name: "5", address: "", coordinate: Fixture.point(north: 500, east: 0)))
+        let names = FavoritesStore(defaults: defaults).recents.map(\.name)
+        XCTAssertEqual(names, ["5", "11", "10", "9", "8", "7", "6", "4", "3", "2"])
+        store.toggle(store.recents[0].place)
+        XCTAssertEqual(store.unsavedRecents.count, 9)
+        store.clearRecents()
+        XCTAssertTrue(FavoritesStore(defaults: defaults).recents.isEmpty)
+    }
+
     func testUnreadableFavoritesAreKept() {
         let defaults = Fixture.defaults()
         let damaged = Data("damaged".utf8)

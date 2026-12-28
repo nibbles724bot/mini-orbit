@@ -32,6 +32,7 @@ struct NavigationTracker {
     /// 兩個轉彎相距在此範圍內時一起提示，駕駛才來得及選車道。
     private static let followUpDistance = 150.0
     private static let highwaySpeed = 16.0
+    private static let coastMargin = 60.0
 
     private enum Prompt: Int { case far = 1, middle, near }
 
@@ -45,14 +46,17 @@ struct NavigationTracker {
     var isOnRoute: Bool { hasJoined && missedFixes == 0 }
     private var promptedStep: Double?
     private var lastPrompt = 0
+    private var secondsPerMeter: Double
 
     init(route: RoutePlan) {
         self.route = route
-        guidance = Self.guidance(for: route, progress: 0)
+        let length = route.geometry.length
+        secondsPerMeter = length > 0 ? route.travelTime / length : 0
+        guidance = Self.guidance(for: route, progress: 0, secondsPerMeter: secondsPerMeter)
     }
 
     mutating func update(_ location: CLLocation) -> Event? {
-        guard (0...Self.unusableAccuracy).contains(location.horizontalAccuracy) else { return nil }
+        guard Self.isUsable(location) else { return nil }
 
         let tolerance = max(Self.offRouteDistance, location.horizontalAccuracy)
         guard let match = match(location.coordinate, tolerance: tolerance) else {
@@ -63,10 +67,33 @@ struct NavigationTracker {
         if match.offset <= tolerance { hasJoined = true }
         progress = match.distance
         farthest = max(farthest, progress)
-        guidance = Self.guidance(for: route, progress: progress)
+        refreshGuidance()
 
         if hasJoined, guidance.remainingDistance <= Self.arrivalDistance { return .arrived }
         return prompt(speed: max(location.speed, 0))
+    }
+
+    static func isUsable(_ location: CLLocation) -> Bool {
+        (0...unusableAccuracy).contains(location.horizontalAccuracy)
+    }
+
+    /// 收不到 GPS 時依車速推估里程。停在下一個轉彎之前，避免在還沒到的路口轉彎。
+    /// 不更新 `farthest`，訊號恢復後即使推估過頭也不會被當成偏離路線。
+    mutating func coast(to distance: Double) {
+        let limit = (Self.nextStep(in: route, after: progress)?.position ?? route.geometry.length) - Self.coastMargin
+        progress = max(progress, min(distance, limit))
+        refreshGuidance()
+    }
+
+    /// 以最新路況更新剩餘時間。
+    mutating func updateRemainingTime(_ time: TimeInterval) {
+        guard guidance.remainingDistance > 0, time > 0 else { return }
+        secondsPerMeter = time / guidance.remainingDistance
+        refreshGuidance()
+    }
+
+    private mutating func refreshGuidance() {
+        guidance = Self.guidance(for: route, progress: progress, secondsPerMeter: secondsPerMeter)
     }
 
     private func match(_ point: CLLocationCoordinate2D, tolerance: Double) -> RouteGeometry.Match? {
@@ -121,7 +148,7 @@ struct NavigationTracker {
         route.steps.first { $0.position > max(progress, 1) }
     }
 
-    private static func guidance(for route: RoutePlan, progress: Double) -> Guidance {
+    private static func guidance(for route: RoutePlan, progress: Double, secondsPerMeter: Double) -> Guidance {
         let length = route.geometry.length
         let remaining = max(length - progress, 0)
         let step = nextStep(in: route, after: progress)
@@ -135,8 +162,8 @@ struct NavigationTracker {
             followUp: followUp,
             distanceToManeuver: (step?.position ?? length) - progress,
             remainingDistance: remaining,
-            // 依剩餘里程比例估算；重新規劃時會換成 MapKit 的新估計。
-            remainingTime: length > 0 ? route.travelTime * remaining / length : 0
+            // 依剩餘里程比例估算；行駛中會定時換成 MapKit 的新估計。
+            remainingTime: secondsPerMeter * remaining
         )
     }
 }

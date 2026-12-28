@@ -13,6 +13,7 @@ final class AppServices {
         let road = RoadGuide(provider: OverpassClient(), cameras: SpeedCameraStore())
         road.warnsOfCameras = { settings.warnsOfCameras }
         road.isEnabled = { settings.showsRoadData }
+        road.warnsOfSpeeding = { settings.warnsOfSpeeding }
         navigation = NavigationSession(
             location: location,
             router: RoutingEngine {
@@ -23,5 +24,6 @@ final class AppServices {
         )
         navigation.isMuted = settings.isMuted
         navigation.onMuteChange = { settings.isMuted = $0 }
+        navigation.onStart = { [favorites] in favorites.addRecent($0) }
     }
 }

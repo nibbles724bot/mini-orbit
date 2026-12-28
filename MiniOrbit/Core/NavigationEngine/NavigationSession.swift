@@ -27,7 +27,11 @@ final class NavigationSession {
             onMuteChange?(isMuted)
         }
     }
+    /// 收不到 GPS，目前位置是依車速推估的。
+    private(set) var isCoasting = false
     @ObservationIgnored var onMuteChange: ((Bool) -> Void)?
+    /// 實際開始導航（不含模擬）時回報目的地。
+    @ObservationIgnored var onStart: ((Place) -> Void)?
 
     @ObservationIgnored let simulator: DriveSimulator
     @ObservationIgnored let road: RoadGuide
@@ -41,6 +45,16 @@ final class NavigationSession {
     @ObservationIgnored private var failedReroutes = 0
     @ObservationIgnored private var timeoutTask: Task<Void, Never>?
     @ObservationIgnored private let rerouteTimeout: TimeInterval
+    @ObservationIgnored private var coastTask: Task<Void, Never>?
+    @ObservationIgnored private var lastFix: (date: Date, progress: Double, speed: Double)?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var nextRefresh = Date.distantFuture
+
+    /// 超過 3 秒沒有可用的位置才推估；雪山隧道約需 10 分鐘，上限留到 15 分鐘。
+    private static let coastRange: ClosedRange<TimeInterval> = 3...900
+    /// 低於此速度可能是停車或塞車，不推估。
+    private static let minCoastSpeed = 5.0
+    private static let refreshInterval: TimeInterval = 300
 
     private static let rerouteInterval: TimeInterval = 10
     private static let maxRerouteInterval: TimeInterval = 60
@@ -98,7 +112,11 @@ final class NavigationSession {
 
     func start(simulated: Bool) {
         guard phase == .preview, let route = selectedRoute else { return }
-        if simulated { simulate(SimulatedTrack(route: route)) }
+        if simulated {
+            simulate(SimulatedTrack(route: route))
+        } else if let destination {
+            onStart?(destination)
+        }
         begin(route)
     }
 
@@ -171,6 +189,13 @@ final class NavigationSession {
         follow(route)
         location.setNavigating(true)
         say("開始導航")
+        coastTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                self?.coast(at: .now)
+            }
+        }
     }
 
     private func follow(_ route: RoutePlan) {
@@ -179,11 +204,19 @@ final class NavigationSession {
         let tracker = NavigationTracker(route: route)
         self.tracker = tracker
         guidance = tracker.guidance
+        lastFix = nil
+        isCoasting = false
+        refreshTask?.cancel()
+        nextRefresh = .distantFuture
         road.follow(route)
     }
 
     private func endDrive() {
         tracker = nil
+        coastTask?.cancel()
+        refreshTask?.cancel()
+        lastFix = nil
+        isCoasting = false
         road.stop()
         simulator.stop()
         location.setNavigating(false)
@@ -195,10 +228,19 @@ final class NavigationSession {
             vehicle = update
             return
         }
+        // 隧道內常只剩誤差數百公尺的基地台定位，用了車輛會亂跳。
+        guard NavigationTracker.isUsable(update) else { return }
+        isCoasting = false
         let event = tracker?.update(update)
         guidance = tracker?.guidance
         vehicle = snapped(update)
-        if let tracker, tracker.isOnRoute { road.update(progress: tracker.progress) }
+        if let tracker, tracker.isOnRoute {
+            lastFix = (.now, tracker.progress, update.speed)
+            road.update(progress: tracker.progress)
+            refreshTravelTimeIfNeeded(from: update)
+        } else {
+            lastFix = nil
+        }
         if tracker?.isOnRoute == true, failedReroutes > 0 {
             // 自行開回原路線，不必再重新規劃。
             failedReroutes = 0
@@ -216,7 +258,55 @@ final class NavigationSession {
             endDrive()
             say("已抵達目的地")
         }
-        if phase == .navigating, let alert = road.takeCameraAlert() { say(alert, interrupting: false) }
+        guard phase == .navigating else { return }
+        if let alert = road.takeCameraAlert() { say(alert, interrupting: false) }
+        if let alert = road.takeSpeedAlert(speed: update.speed, at: update.timestamp) { say(alert, interrupting: false) }
+    }
+
+    /// 隧道內沒有 GPS 時，依最後的車速沿路線推估位置。
+    func coast(at now: Date) {
+        guard phase == .navigating, !location.isSimulating, let lastFix, lastFix.speed >= Self.minCoastSpeed,
+              tracker?.isOnRoute == true else { return }
+        let elapsed = now.timeIntervalSince(lastFix.date)
+        guard Self.coastRange.contains(elapsed) else {
+            isCoasting = false
+            return
+        }
+        tracker?.coast(to: lastFix.progress + lastFix.speed * elapsed)
+        guard let tracker, let coordinate = tracker.route.geometry.coordinate(at: tracker.progress) else { return }
+        isCoasting = true
+        guidance = tracker.guidance
+        let geometry = tracker.route.geometry
+        let course = geometry.coordinate(at: tracker.progress - 10)
+            .flatMap { before in geometry.coordinate(at: tracker.progress + 10).map { before.bearing(to: $0) } }
+        vehicle = CLLocation(
+            coordinate: coordinate,
+            altitude: 0,
+            horizontalAccuracy: 100,
+            verticalAccuracy: -1,
+            course: course ?? -1,
+            speed: lastFix.speed,
+            timestamp: now
+        )
+        road.update(progress: tracker.progress)
+        if let alert = road.takeCameraAlert() { say(alert, interrupting: false) }
+    }
+
+    /// 長途行駛時路況會變，定時向 MapKit 取得同一條路的最新時間。
+    private func refreshTravelTimeIfNeeded(from update: CLLocation) {
+        if nextRefresh == .distantFuture { nextRefresh = update.timestamp.addingTimeInterval(Self.refreshInterval) }
+        guard update.timestamp >= nextRefresh, !location.isSimulating, let destination else { return }
+        nextRefresh = update.timestamp.addingTimeInterval(Self.refreshInterval)
+        refreshTask?.cancel()
+        refreshTask = Task {
+            let found = (try? await router.routes(from: update.coordinate, to: destination.coordinate)) ?? []
+            guard !Task.isCancelled, phase == .navigating, let remaining = guidance?.remainingDistance else { return }
+            // 長度相近才視為同一條路，其他路線的時間不能套用。
+            let tolerance = max(remaining * 0.05, 200)
+            guard let same = found.first(where: { abs($0.geometry.length - remaining) <= tolerance }) else { return }
+            tracker?.updateRemainingTime(same.travelTime)
+            guidance = tracker?.guidance
+        }
     }
 
     private func snapped(_ update: CLLocation) -> CLLocation {
@@ -236,6 +326,7 @@ final class NavigationSession {
     private func reroute(from update: CLLocation) {
         guard let destination else { return }
         phase = .rerouting
+        refreshTask?.cancel()
         // 連續失敗（例如沒有網路）時逐步拉長間隔。
         let interval = Self.rerouteInterval * pow(2, Double(failedReroutes))
         nextReroute = update.timestamp.addingTimeInterval(min(interval, Self.maxRerouteInterval))

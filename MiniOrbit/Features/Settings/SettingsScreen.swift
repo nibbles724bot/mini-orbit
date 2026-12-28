@@ -21,11 +21,14 @@ struct SettingsScreen: View {
                     }
                 }
                 Section("路線") {
+                    Toggle("顯示即時路況", isOn: $settings.showsTraffic)
                     Toggle("避開收費路段", isOn: $settings.avoidsTolls)
                     Toggle("避開高速公路", isOn: $settings.avoidsHighways)
                 }
                 Section {
                     Toggle("速限與紅綠燈", isOn: $settings.showsRoadData)
+                    Toggle("超速語音提醒", isOn: $settings.warnsOfSpeeding)
+                        .disabled(!settings.showsRoadData)
                     Link("資料來源：© OpenStreetMap 貢獻者", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
                         .font(.footnote)
                     Link("臺北市速限：臺北市交通管制工程處", destination: URL(string: "https://data.gov.tw/dataset/121671")!)
@@ -65,6 +68,13 @@ struct SettingsScreen: View {
                     Section("常用地點") {
                         ForEach(favorites.places) { row($0.name, id: $0.id) }
                             .onDelete { favorites.removePlaces(at: $0) }
+                    }
+                }
+                if !favorites.recents.isEmpty {
+                    Section {
+                        Button("清除最近目的地", role: .destructive) { favorites.clearRecents() }
+                    } footer: {
+                        Text("最近 \(favorites.recents.count) 個目的地只存在這支手機上。")
                     }
                 }
                 if !favorites.routes.isEmpty {

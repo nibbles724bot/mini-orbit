@@ -33,6 +33,7 @@ struct MapScreen: View {
                 layout: verticalSizeClass == .compact ? .phoneLandscape : .phone,
                 theme: AppSettings.shared.theme,
                 detail: PowerMonitor.shared.detail,
+                showsTraffic: AppSettings.shared.showsTraffic,
                 dimension: map.dimension,
                 tracking: map.tracking,
                 places: navigation.destination.map { [$0] } ?? map.places,
@@ -119,7 +120,7 @@ struct MapScreen: View {
     @ViewBuilder
     private var roadInfo: some View {
         if navigation.isActive {
-            RoadInfoView(road: navigation.road, speed: location.current?.speed)
+            RoadInfoView(road: navigation.road, speed: navigation.isCoasting ? nil : location.current?.speed)
         }
     }
 
