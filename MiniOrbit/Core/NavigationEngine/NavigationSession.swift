@@ -8,6 +8,9 @@ import Observation
 final class NavigationSession {
     enum Phase {
         case idle, planning, preview, navigating, rerouting, arrived
+
+        /// 地圖應顯示車輛並跟隨的階段。
+        var isDriving: Bool { self == .navigating || self == .rerouting || self == .arrived }
     }
 
     private(set) var phase = Phase.idle
@@ -31,6 +34,7 @@ final class NavigationSession {
     private static let rerouteInterval: TimeInterval = 10
 
     var isActive: Bool { phase == .navigating || phase == .rerouting }
+    var isDriving: Bool { phase.isDriving }
     var selectedRoute: RoutePlan? { routes.first { $0.id == selectedRouteID } }
 
     init(location: LocationEngine, router: RouteProviding, voice: SpeechOutput) {

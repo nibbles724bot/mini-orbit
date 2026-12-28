@@ -26,4 +26,5 @@ CI 會把測試時的畫面存成 `screenshots` 附件，可在 GitHub Actions �
 ## 文件
 
 - [架構](docs/architecture.md)
+- [CarPlay 測試與權限申請](docs/carplay.md)
 - [開發階段](docs/roadmap.md)

@@ -17,12 +17,13 @@ struct MapScreen: View {
     /// 部分 App 匯出的 GPX 只標示為 XML。
     private static let gpxTypes = [UTType(filenameExtension: "gpx"), .xml].compactMap { $0 }
 
-    private var isDriving: Bool { navigation.isActive || navigation.phase == .arrived }
+    private var isDriving: Bool { navigation.isDriving }
 
     var body: some View {
         ZStack {
             MapCanvas(
                 model: map,
+                layout: .phone,
                 dimension: map.dimension,
                 tracking: map.tracking,
                 places: map.places,
@@ -63,11 +64,9 @@ struct MapScreen: View {
         .onChange(of: isDriving) { _, driving in
             UIApplication.shared.isIdleTimerDisabled = driving
             if driving {
-                map.dimension = .tilted
-                map.tracking = .heading
+                map.beginDriving()
             } else {
-                map.dimension = .flat
-                map.tracking = location.current == nil ? .none : .follow
+                map.endDriving(hasLocation: location.current != nil)
             }
         }
         .fileImporter(isPresented: $showsGPXImporter, allowedContentTypes: Self.gpxTypes) { result in

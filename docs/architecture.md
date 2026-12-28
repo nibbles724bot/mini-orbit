@@ -12,6 +12,7 @@ MiniOrbit/
 │   ├── Map/             主畫面、控制鈕、地點卡片
 │   ├── Search/          搜尋建議與結果
 │   └── Navigation/      路線預覽、轉彎提示、行程面板
+├── CarPlay/             車機場景、地圖與按鈕、導航資訊、搜尋
 ├── Simulation/          GPX 讀取與模擬行駛
 └── DesignSystem/        配色、面板、日夜外觀
 ```
@@ -20,7 +21,6 @@ MiniOrbit/
 
 | 目錄 | 階段 |
 | --- | --- |
-| `CarPlay` | 3 |
 | `DesignSystem` 的駕駛主題 | 4 |
 
 ## 原則
@@ -39,3 +39,10 @@ MiniOrbit/
 - 提示點：時速約 58 公里以上時在 1 公里前、300 公尺前，以及轉彎前。
 - **MapKit 的步驟指示是在該步驟終點執行。** `RoutingLiveTests` 用真實路線驗證這一點。
 - 剩餘時間依剩餘里程比例估算，行駛中不會反映新的路況；重新規劃時才更新。
+
+## CarPlay
+
+- 車機場景由系統依 `Config/Info.plist` 建立，透過 `AppServices.shared` 取得與手機相同的 `NavigationSession`。從任一邊開始或結束導航，另一邊都會同步。
+- 地圖視角各自獨立：手機與車機各有一個 `MapModel`，共用 `MapCanvas`。
+- `CarPlayMapController` 負責畫面與按鈕，`CarPlayNavigationManager` 把導航狀態轉成 CarPlay 的行程與轉彎資訊。
+- 拔除車機時只結束車機畫面，導航在手機上繼續。

@@ -1,6 +1,8 @@
 import CoreLocation
 
 struct Guidance: Equatable {
+    /// 第幾個步驟，用來判斷是否換到下一個轉彎；nil 代表已無步驟。
+    var stepIndex: Int?
     var instruction: String
     var turn: Turn
     var distanceToManeuver: Double
@@ -113,6 +115,7 @@ struct NavigationTracker {
         let remaining = max(length - progress, 0)
         let step = nextStep(in: route, after: progress)
         return Guidance(
+            stepIndex: step.flatMap { route.steps.firstIndex(of: $0) },
             instruction: step?.instruction ?? "抵達目的地",
             turn: step?.turn ?? .arrive,
             distanceToManeuver: (step?.position ?? length) - progress,

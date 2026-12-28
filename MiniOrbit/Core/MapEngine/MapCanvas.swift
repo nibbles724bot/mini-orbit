@@ -1,10 +1,34 @@
 import MapKit
 import SwiftUI
 
+/// 各顯示器上被介面遮住的範圍。
+struct MapLayout {
+    let top: CGFloat
+    let bottom: CGFloat
+    let bottomWithSelection: CGFloat
+    /// 顯示整條路線或多個地點時的留白。
+    let fitPadding: UIEdgeInsets
+
+    static let phone = MapLayout(
+        top: 76,
+        bottom: 8,
+        bottomWithSelection: 130,
+        fitPadding: UIEdgeInsets(top: 140, left: 60, bottom: 300, right: 90)
+    )
+    /// CarPlay 會用安全區域回報面板位置，只需少量留白。
+    static let car = MapLayout(
+        top: 8,
+        bottom: 8,
+        bottomWithSelection: 8,
+        fitPadding: UIEdgeInsets(top: 24, left: 24, bottom: 24, right: 24)
+    )
+}
+
 /// 用 MKMapView（而非 SwiftUI Map），因為 CarPlay 的 CPWindow 需要 UIKit 視圖，
-/// Phase 3 可以沿用同一套視角控制。
+/// 兩邊沿用同一套視角控制。
 struct MapCanvas: UIViewRepresentable {
     let model: MapModel
+    let layout: MapLayout
     // 以值傳入，讓 SwiftUI 在這些狀態改變時呼叫 updateUIView。
     let dimension: MapDimension
     let tracking: MapTracking
@@ -16,7 +40,7 @@ struct MapCanvas: UIViewRepresentable {
     /// 導航中的車輛位置；nil 時顯示系統的使用者位置。
     let vehicle: CLLocation?
 
-    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+    func makeCoordinator() -> Coordinator { Coordinator(model: model, layout: layout) }
 
     func makeUIView(context: Context) -> MKMapView {
         let view = MKMapView()
@@ -30,12 +54,21 @@ struct MapCanvas: UIViewRepresentable {
             forAnnotationViewWithReuseIdentifier: Coordinator.markerID
         )
         context.coordinator.observeGestures(on: view)
+        let coordinator = context.coordinator
+        model.camera = { [weak view, weak coordinator] command in
+            if let view { coordinator?.perform(command, on: view) }
+        }
         return view
     }
 
     func updateUIView(_ view: MKMapView, context: Context) {
         // 讓指南針與 MapKit 法律標示避開搜尋列及地點卡片。
-        view.layoutMargins = UIEdgeInsets(top: 76, left: 16, bottom: selection == nil ? 8 : 130, right: 16)
+        view.layoutMargins = UIEdgeInsets(
+            top: layout.top,
+            left: 16,
+            bottom: selection == nil ? layout.bottom : layout.bottomWithSelection,
+            right: 16
+        )
 
         let coordinator = context.coordinator
         coordinator.apply(places: places, to: view)
@@ -52,6 +85,7 @@ struct MapCanvas: UIViewRepresentable {
         static let markerID = "place"
 
         private let model: MapModel
+        private let layout: MapLayout
         // 記住已套用的值，避免重複套用而打斷使用者手勢。
         private var appliedDimension = MapDimension.flat
         private var appliedTracking = MapTracking.none
@@ -63,11 +97,13 @@ struct MapCanvas: UIViewRepresentable {
         private var appliedRoutes: [RoutePlan.ID] = []
         private var appliedRouteID: RoutePlan.ID?
         private var vehicle: VehicleAnnotation?
+        private var followScale = 1.0
 
         private var isFollowingVehicle: Bool { vehicle != nil && appliedTracking != .none }
 
-        init(model: MapModel) {
+        init(model: MapModel, layout: MapLayout) {
             self.model = model
+            self.layout = layout
         }
 
         // MARK: 狀態 → 地圖
@@ -131,7 +167,7 @@ struct MapCanvas: UIViewRepresentable {
                 }
                 view.setVisibleMapRect(
                     rect,
-                    edgePadding: UIEdgeInsets(top: 140, left: 60, bottom: 300, right: 90),
+                    edgePadding: layout.fitPadding,
                     animated: true
                 )
             }
@@ -167,6 +203,7 @@ struct MapCanvas: UIViewRepresentable {
             guard let location else {
                 guard let vehicle else { return }
                 self.vehicle = nil
+                followScale = 1
                 view.removeAnnotation(vehicle)
                 view.showsUserLocation = true
                 view.setUserTrackingMode(appliedTracking.mapKitMode, animated: true)
@@ -201,7 +238,7 @@ struct MapCanvas: UIViewRepresentable {
         private func vehicleCamera(_ vehicle: VehicleAnnotation) -> MKMapCamera {
             MKMapCamera(
                 lookingAtCenter: vehicle.coordinate,
-                fromDistance: appliedDimension == .tilted ? 700 : 1200,
+                fromDistance: (appliedDimension == .tilted ? 700 : 1200) * followScale,
                 pitch: appliedDimension.pitch,
                 heading: appliedTracking == .heading ? vehicle.course : 0
             )
@@ -211,6 +248,31 @@ struct MapCanvas: UIViewRepresentable {
             guard let vehicle else { return }
             let angle = (vehicle.course - view.camera.heading) * .pi / 180
             view.view(for: vehicle)?.transform = CGAffineTransform(rotationAngle: angle)
+        }
+
+        func perform(_ command: MapModel.CameraCommand, on view: MKMapView) {
+            switch command {
+            case .zoom(let factor):
+                if isFollowingVehicle {
+                    followScale = min(max(followScale * factor, 0.5), 8)
+                    followVehicle(on: view)
+                } else if let camera = view.camera.copy() as? MKMapCamera {
+                    camera.centerCoordinateDistance *= factor
+                    view.setCamera(camera, animated: true)
+                }
+            case .drag(let offset):
+                appliedTracking = .none
+                trackingToRestore = nil
+                model.tracking = .none
+                view.setUserTrackingMode(.none, animated: false)
+                guard let camera = view.camera.copy() as? MKMapCamera else { return }
+                let center = view.convert(camera.centerCoordinate, toPointTo: view)
+                camera.centerCoordinate = view.convert(
+                    CGPoint(x: center.x - offset.width, y: center.y - offset.height),
+                    toCoordinateFrom: view
+                )
+                view.setCamera(camera, animated: false)
+            }
         }
 
         // MARK: 手勢

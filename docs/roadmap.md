@@ -28,12 +28,12 @@
 - [ ] 偏離路線重新規劃
 - [ ] 語音導航
 
-## Phase 3：CarPlay
+## Phase 3：CarPlay（程式已完成，待 CarPlay Simulator 與實車確認）
 
-- [ ] 申請 CarPlay Navigation Entitlement（由 Apple 審核，建議 Phase 2 期間就送出）
+- [ ] 申請 CarPlay Navigation Entitlement（見 [carplay.md](carplay.md)）
 - [ ] `CPMapTemplate`
 - [ ] CarPlay Simulator 測試
-- [ ] MINI F66 JCW 實車測試
+- [ ] MINI F66 JCW 實車測試（需先取得 Entitlement）
 
 ## Phase 4：車款體驗
 
