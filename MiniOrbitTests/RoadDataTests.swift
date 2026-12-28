@@ -68,7 +68,7 @@ final class RoadDataTests: XCTestCase {
     func testStackedRoadsShowNothing() {
         let signal = [7: Fixture.point(north: 800, east: 2)]
         let result = features([
-            way([(0, 0), (2000, 0)], limit: 70, layer: 1),
+            way([(0, 0), (2000, 0)], limit: 70, layer: 1, nodes: [10, 11]),
             way([(0, 3), (800, 2), (2000, 3)], limit: 50, nodes: [1, 7, 2]),
         ], signals: signal)
         XCTAssertNil(limit(result, at: 800))
