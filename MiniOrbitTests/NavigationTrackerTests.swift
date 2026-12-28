@@ -1,0 +1,144 @@
+import CoreLocation
+import XCTest
+@testable import MiniOrbit
+
+/// 測試路線：向北 2 公里，右轉後向東 1 公里。
+enum Fixture {
+    static let origin = CLLocationCoordinate2D(latitude: 25, longitude: 121.5)
+
+    static func point(north: Double, east: Double) -> CLLocationCoordinate2D {
+        let metersPerDegree = 6_371_000 * Double.pi / 180
+        return CLLocationCoordinate2D(
+            latitude: origin.latitude + north / metersPerDegree,
+            longitude: origin.longitude + east / (metersPerDegree * cos(origin.latitude * .pi / 180))
+        )
+    }
+
+    static func fix(
+        north: Double,
+        east: Double,
+        speed: Double = 10,
+        accuracy: Double = 5,
+        time: TimeInterval = 0
+    ) -> CLLocation {
+        CLLocation(
+            coordinate: point(north: north, east: east),
+            altitude: 0,
+            horizontalAccuracy: accuracy,
+            verticalAccuracy: -1,
+            course: 0,
+            speed: speed,
+            timestamp: Date(timeIntervalSinceReferenceDate: time)
+        )
+    }
+
+    static func route() -> RoutePlan {
+        let geometry = RouteGeometry(coordinates: [origin, point(north: 2000, east: 0), point(north: 2000, east: 1000)])
+        return RoutePlan(
+            name: "測試",
+            travelTime: 300,
+            hasTolls: false,
+            geometry: geometry,
+            steps: [
+                RouteStep(instruction: "出發", start: 0, turn: .straight),
+                RouteStep(instruction: "右轉", start: 2000, turn: Turn(angle: geometry.turnAngle(at: 2000))),
+            ]
+        )
+    }
+}
+
+final class NavigationTrackerTests: XCTestCase {
+    func testGeometryAndTurnDirection() {
+        let route = Fixture.route()
+        XCTAssertEqual(route.geometry.length, 3000, accuracy: 2)
+        XCTAssertEqual(route.geometry.turnAngle(at: 2000), 90, accuracy: 3)
+        XCTAssertEqual(route.steps[1].turn, .right)
+        XCTAssertEqual(Turn(angle: -90), .left)
+        XCTAssertEqual(Turn(angle: 175), .uTurn)
+    }
+
+    func testProgressAndRemainingTime() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        _ = tracker.update(Fixture.fix(north: 900, east: 8))
+        _ = tracker.update(Fixture.fix(north: 1500, east: 8))
+        XCTAssertEqual(tracker.guidance.instruction, "右轉")
+        XCTAssertEqual(tracker.guidance.distanceToManeuver, 500, accuracy: 3)
+        XCTAssertEqual(tracker.guidance.remainingDistance, 1500, accuracy: 3)
+        XCTAssertEqual(tracker.guidance.remainingTime, 150, accuracy: 1)
+
+        _ = tracker.update(Fixture.fix(north: 2000, east: 100))
+        XCTAssertEqual(tracker.guidance.turn, .arrive)
+    }
+
+    func testCityPromptsPlayOnceEach() {
+        XCTAssertEqual(announcements(speed: 10), ["300 公尺後，右轉", "右轉"])
+    }
+
+    func testHighwayAddsEarlyPrompt() {
+        XCTAssertEqual(announcements(speed: 25), ["1.0 公里後，右轉", "300 公尺後，右轉", "右轉"])
+    }
+
+    private func announcements(speed: Double) -> [String] {
+        var tracker = NavigationTracker(route: Fixture.route())
+        return stride(from: 0.0, to: 2000, by: 10).compactMap { north in
+            guard case .announce(let text)? = tracker.update(Fixture.fix(north: north, east: 0, speed: speed)) else {
+                return nil
+            }
+            return text
+        }
+    }
+
+    func testOffRouteNeedsConsecutiveFixes() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        XCTAssertNil(tracker.update(Fixture.fix(north: 500, east: 0)))
+        XCTAssertNil(tracker.update(Fixture.fix(north: 510, east: 80)))
+        XCTAssertNil(tracker.update(Fixture.fix(north: 520, east: 80)))
+        // 單次漂移後回到路線，計數歸零。
+        XCTAssertNil(tracker.update(Fixture.fix(north: 530, east: 0)))
+        XCTAssertNil(tracker.update(Fixture.fix(north: 540, east: 80)))
+        XCTAssertNil(tracker.update(Fixture.fix(north: 550, east: 80)))
+        XCTAssertEqual(tracker.update(Fixture.fix(north: 560, east: 80)), .offRoute)
+    }
+
+    func testDrivingBackwardsIsOffRoute() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        _ = tracker.update(Fixture.fix(north: 900, east: 0))
+        var events: [NavigationTracker.Event] = []
+        for north in stride(from: 890.0, to: 700, by: -10) {
+            if let event = tracker.update(Fixture.fix(north: north, east: 0)) { events.append(event) }
+        }
+        XCTAssertTrue(events.contains(.offRoute))
+    }
+
+    func testStartingInParkingLotIsNotOffRoute() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        for _ in 0..<5 {
+            XCTAssertNil(tracker.update(Fixture.fix(north: 0, east: -100)))
+        }
+    }
+
+    func testPoorAccuracyIsIgnored() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        for _ in 0..<5 {
+            XCTAssertNil(tracker.update(Fixture.fix(north: 500, east: 900, accuracy: 400)))
+        }
+        XCTAssertEqual(tracker.progress, 0)
+    }
+
+    func testArrival() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        _ = tracker.update(Fixture.fix(north: 2000, east: 900))
+        XCTAssertEqual(tracker.update(Fixture.fix(north: 2000, east: 980)), .arrived)
+    }
+
+    func testOutAndBackRouteKeepsProgress() {
+        let geometry = RouteGeometry(coordinates: [
+            Fixture.origin, Fixture.point(north: 400, east: 0), Fixture.origin,
+        ])
+        XCTAssertEqual(
+            geometry.match(Fixture.point(north: 100, east: 0), in: 0...800, near: 690)?.distance ?? 0,
+            700,
+            accuracy: 2
+        )
+    }
+}

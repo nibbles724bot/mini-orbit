@@ -4,6 +4,7 @@ import SwiftUI
 struct PlaceCard: View {
     let place: Place
     let origin: CLLocation?
+    let plan: () -> Void
     let close: () -> Void
 
     var body: some View {
@@ -21,6 +22,11 @@ struct PlaceCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                 }
+                Button(action: plan) {
+                    Label("規劃路線", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 6)
             }
             Spacer(minLength: 0)
             Button(action: close) {

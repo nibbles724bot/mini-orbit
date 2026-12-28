@@ -7,7 +7,9 @@ import Observation
 final class MapModel {
     struct FocusRequest: Equatable {
         let id = UUID()
-        let places: [Place]
+        let coordinates: [CLLocationCoordinate2D]
+
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     }
 
     var dimension = MapDimension.flat
@@ -22,9 +24,13 @@ final class MapModel {
     func show(_ newPlaces: [Place]) {
         places = newPlaces
         selection = newPlaces.count == 1 ? newPlaces.first : nil
-        guard !newPlaces.isEmpty else { return }
+        fit(newPlaces.map(\.coordinate))
+    }
+
+    func fit(_ coordinates: [CLLocationCoordinate2D]) {
+        guard !coordinates.isEmpty else { return }
         tracking = .none
-        focus = FocusRequest(places: newPlaces)
+        focus = FocusRequest(coordinates: coordinates)
     }
 
     func clearPlaces() {

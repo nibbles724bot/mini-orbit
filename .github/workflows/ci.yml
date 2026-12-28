@@ -6,6 +6,7 @@ on:
     paths:
       - "MiniOrbit/**"
       - "MiniOrbitTests/**"
+      - "Config/**"
       - "MiniOrbit.xcodeproj/**"
       - ".github/workflows/ci.yml"
   workflow_dispatch:

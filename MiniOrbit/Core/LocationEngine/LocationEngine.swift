@@ -1,7 +1,7 @@
 import CoreLocation
 import Observation
 
-/// 定位權限與即時位置。Phase 2 的導航引擎會以這裡的 `current` 為輸入。
+/// 定位權限與即時位置。模擬行駛時 `current` 改由軌跡提供。
 @MainActor
 @Observable
 final class LocationEngine: NSObject {
@@ -12,18 +12,64 @@ final class LocationEngine: NSObject {
     private(set) var access = Access.undecided
     private(set) var current: CLLocation?
 
+    /// 直接回呼而不經由畫面更新，背景導航時才不會中斷。
+    @ObservationIgnored var onUpdate: ((CLLocation) -> Void)?
+
+    @ObservationIgnored private var isSimulating = false
+    @ObservationIgnored private var live: CLLocation?
     @ObservationIgnored private let manager = CLLocationManager()
 
     override init() {
         super.init()
         manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.distanceFilter = 5
+        manager.activityType = .automotiveNavigation
         // 設定 delegate 後系統會立即回報目前的權限狀態。
         manager.delegate = self
     }
 
     func requestAccess() {
         manager.requestWhenInUseAuthorization()
+    }
+
+    /// 導航期間在背景持續定位，結束後立即關閉以節省電力。
+    func setNavigating(_ navigating: Bool) {
+        manager.allowsBackgroundLocationUpdates = navigating
+        manager.showsBackgroundLocationIndicator = navigating
+        manager.pausesLocationUpdatesAutomatically = !navigating
+    }
+
+    func beginSimulation() {
+        isSimulating = true
+    }
+
+    func endSimulation() {
+        guard isSimulating else { return }
+        isSimulating = false
+        current = live
+    }
+
+    func simulate(_ sample: SimulatedTrack.Sample) {
+        guard isSimulating else { return }
+        publish(CLLocation(
+            coordinate: sample.coordinate,
+            altitude: 0,
+            horizontalAccuracy: 5,
+            verticalAccuracy: -1,
+            course: sample.course,
+            speed: sample.speed,
+            timestamp: .now
+        ))
+    }
+
+    private func receive(_ location: CLLocation) {
+        live = location
+        if !isSimulating { publish(location) }
+    }
+
+    func publish(_ location: CLLocation) {
+        current = location
+        onUpdate?(location)
     }
 
     private func update(status: CLAuthorizationStatus) {
@@ -35,7 +81,8 @@ final class LocationEngine: NSObject {
             manager.startUpdatingLocation()
         default:
             access = .denied
-            current = nil
+            live = nil
+            if !isSimulating { current = nil }
             manager.stopUpdatingLocation()
         }
     }
@@ -50,7 +97,7 @@ extension LocationEngine: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         // 負的 horizontalAccuracy 代表座標無效。
         guard let latest = locations.last(where: { $0.horizontalAccuracy >= 0 }) else { return }
-        Task { @MainActor in self.current = latest }
+        Task { @MainActor in self.receive(latest) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

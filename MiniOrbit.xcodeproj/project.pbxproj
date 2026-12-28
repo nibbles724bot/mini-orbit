@@ -189,6 +189,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Mini Orbit";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Mini Orbit 需要你的位置，才能在地圖上顯示你在哪裡並搜尋附近地點。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -209,6 +210,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Mini Orbit";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Mini Orbit 需要你的位置，才能在地圖上顯示你在哪裡並搜尋附近地點。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

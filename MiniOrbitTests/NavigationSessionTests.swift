@@ -1,0 +1,108 @@
+import CoreLocation
+import XCTest
+@testable import MiniOrbit
+
+@MainActor
+private final class FakeRouter: RouteProviding {
+    var results: [[RoutePlan]]
+    private(set) var origins: [CLLocationCoordinate2D] = []
+
+    init(_ results: [[RoutePlan]]) { self.results = results }
+
+    func routes(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) async throws -> [RoutePlan] {
+        origins.append(origin)
+        return results.isEmpty ? [] : results.removeFirst()
+    }
+}
+
+@MainActor
+private final class FakeVoice: SpeechOutput {
+    private(set) var spoken: [String] = []
+    func speak(_ text: String) { spoken.append(text) }
+    func stop() {}
+}
+
+@MainActor
+final class NavigationSessionTests: XCTestCase {
+    private let voice = FakeVoice()
+    private let location = LocationEngine()
+    private let destination = Place(name: "終點", address: "", coordinate: Fixture.point(north: 2000, east: 1000))
+
+    private func drivingSession(_ router: FakeRouter) async throws -> NavigationSession {
+        let session = NavigationSession(location: location, router: router, voice: voice)
+        session.replay(SimulatedTrack(route: Fixture.route()))
+        try await wait { session.phase == .navigating }
+        // 停掉自動行駛，改由測試逐點送出位置。
+        session.simulator.stop()
+        return session
+    }
+
+    private func drive(north: Double, east: Double, time: TimeInterval) {
+        location.publish(Fixture.fix(north: north, east: east, time: time))
+    }
+
+    private func wait(for condition: () -> Bool) async throws {
+        for _ in 0..<200 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("等待逾時")
+    }
+
+    func testPlanWithoutLocationExplainsWhy() {
+        let session = NavigationSession(location: location, router: FakeRouter([]), voice: voice)
+        session.plan(to: destination)
+        XCTAssertEqual(session.phase, .preview)
+        XCTAssertNotNil(session.message)
+    }
+
+    func testReroutesAndRetriesAfterFailure() async throws {
+        let replacement = Fixture.route()
+        let router = FakeRouter([[Fixture.route()], [], [replacement]])
+        let session = try await drivingSession(router)
+
+        drive(north: 500, east: 0, time: 0)
+        for time in 1...3 { drive(north: 500, east: 200, time: Double(time)) }
+        XCTAssertEqual(session.phase, .rerouting)
+        try await wait { session.phase == .navigating }
+        XCTAssertNotNil(session.message)
+
+        // 冷卻時間內不重試。
+        drive(north: 500, east: 200, time: 5)
+        XCTAssertEqual(router.origins.count, 2)
+
+        drive(north: 500, east: 200, time: 14)
+        try await wait { session.phase == .navigating }
+        XCTAssertEqual(router.origins.count, 3)
+        XCTAssertEqual(session.selectedRouteID, replacement.id)
+        XCTAssertNil(session.message)
+        XCTAssertEqual(voice.spoken.last, "已重新規劃路線")
+        session.stop()
+    }
+
+    func testArrivalEndsTrip() async throws {
+        let session = try await drivingSession(FakeRouter([[Fixture.route()]]))
+        drive(north: 2000, east: 500, time: 0)
+        drive(north: 2000, east: 990, time: 1)
+        XCTAssertEqual(session.phase, .arrived)
+        XCTAssertEqual(voice.spoken.last, "已抵達目的地")
+        session.stop()
+        XCTAssertEqual(session.phase, .idle)
+    }
+
+    func testMuteSilencesPrompts() async throws {
+        let session = try await drivingSession(FakeRouter([[Fixture.route()]]))
+        session.isMuted = true
+        let count = voice.spoken.count
+        drive(north: 1000, east: 0, time: 0)
+        drive(north: 1800, east: 0, time: 1)
+        XCTAssertEqual(voice.spoken.count, count)
+        XCTAssertEqual(session.guidance?.distanceToManeuver ?? 0, 200, accuracy: 3)
+        session.stop()
+    }
+
+    func testBackgroundModesAreDeclared() {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]
+        XCTAssertEqual(Set(modes ?? []), ["location", "audio"])
+    }
+}

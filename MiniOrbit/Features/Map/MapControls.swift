@@ -3,10 +3,19 @@ import SwiftUI
 struct MapControls: View {
     let map: MapModel
     @Binding var appearance: Appearance
+    /// nil 時不顯示匯入鈕。
+    let importGPX: (() -> Void)?
     let locate: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
+            if let importGPX {
+                Button(action: importGPX) {
+                    RoundControl { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath") }
+                }
+                .accessibilityLabel("匯入 GPX 模擬行駛")
+            }
+
             Menu {
                 Picker("外觀", selection: $appearance) {
                     ForEach(Appearance.allCases, id: \.self) { option in

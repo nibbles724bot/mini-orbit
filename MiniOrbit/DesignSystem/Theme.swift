@@ -5,6 +5,9 @@ import UIKit
 enum Theme {
     static let accent = dynamic(light: 0x0B7A75, dark: 0x3CCFC4)
     static let marker = UIColor(rgb: 0xE08A1E)
+    static let route = UIColor(rgb: 0x12958D)
+    static let alternateRoute = UIColor(rgb: 0x8FA9A6)
+    static let banner = Color(uiColor: UIColor(rgb: 0x0A5F5B))
     static let panel = dynamic(light: 0xFBF8F2, dark: 0x14201F)
 
     static let cornerRadius: CGFloat = 22

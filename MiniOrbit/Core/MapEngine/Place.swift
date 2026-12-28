@@ -7,6 +7,12 @@ struct Place: Identifiable, Equatable {
     let address: String
     let coordinate: CLLocationCoordinate2D
 
+    init(name: String, address: String, coordinate: CLLocationCoordinate2D) {
+        self.name = name
+        self.address = address
+        self.coordinate = coordinate
+    }
+
     init(mapItem: MKMapItem) {
         name = mapItem.name ?? "未命名地點"
         address = mapItem.placemark.title ?? ""

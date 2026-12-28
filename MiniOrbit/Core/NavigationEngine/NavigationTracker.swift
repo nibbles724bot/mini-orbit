@@ -1,0 +1,119 @@
+import CoreLocation
+
+struct Guidance: Equatable {
+    var instruction: String
+    var turn: Turn
+    var distanceToManeuver: Double
+    var remainingDistance: Double
+    var remainingTime: TimeInterval
+}
+
+/// 把一連串位置轉成導航進度與事件。不碰畫面、GPS 或網路，可完全離線測試。
+struct NavigationTracker {
+    enum Event: Equatable {
+        case announce(String)
+        case offRoute
+        case arrived
+    }
+
+    static let arrivalDistance = 30.0
+    private static let offRouteDistance = 40.0
+    private static let offRouteFixes = 3
+    /// 起點常在停車場或路外，還沒上路前給較大的容許範圍。
+    private static let joiningDistance = 150.0
+    private static let unusableAccuracy = 100.0
+    private static let highwaySpeed = 16.0
+
+    private enum Prompt: Int { case far = 1, middle, near }
+
+    let route: RoutePlan
+    private(set) var guidance: Guidance
+    private(set) var progress = 0.0
+    private var hasJoined = false
+    private var missedFixes = 0
+    private var promptedStep: Double?
+    private var lastPrompt = 0
+
+    init(route: RoutePlan) {
+        self.route = route
+        guidance = Self.guidance(for: route, progress: 0)
+    }
+
+    mutating func update(_ location: CLLocation) -> Event? {
+        guard (0...Self.unusableAccuracy).contains(location.horizontalAccuracy) else { return nil }
+
+        let tolerance = max(Self.offRouteDistance, location.horizontalAccuracy)
+        guard let match = match(location.coordinate, tolerance: tolerance) else {
+            missedFixes += 1
+            return missedFixes >= Self.offRouteFixes ? .offRoute : nil
+        }
+        missedFixes = 0
+        if match.offset <= tolerance { hasJoined = true }
+        progress = match.distance
+        guidance = Self.guidance(for: route, progress: progress)
+
+        if hasJoined, guidance.remainingDistance <= Self.arrivalDistance { return .arrived }
+        return prompt(speed: max(location.speed, 0))
+    }
+
+    private func match(_ point: CLLocationCoordinate2D, tolerance: Double) -> RouteGeometry.Match? {
+        let length = route.geometry.length
+        let allowed = hasJoined ? tolerance : max(tolerance, Self.joiningDistance)
+
+        // 先看目前里程附近。往回最多 50 公尺，因此逆向行駛會被判定為偏離。
+        let lower = min(max(progress - 50, 0), length)
+        let window = lower...min(progress + 1000, length)
+        if let local = route.geometry.match(point, in: window, near: progress), local.offset <= allowed {
+            return local
+        }
+        // 出隧道或抄近路後可能已在更前方。
+        if let ahead = route.geometry.match(point, in: lower...length, near: progress), ahead.offset <= allowed {
+            return ahead
+        }
+        return nil
+    }
+
+    private mutating func prompt(speed: Double) -> Event? {
+        guard let step = Self.nextStep(in: route, after: progress) else { return nil }
+        if promptedStep != step.start {
+            promptedStep = step.start
+            lastPrompt = 0
+        }
+
+        let distance = guidance.distanceToManeuver
+        let prompt: Prompt
+        if distance <= max(40, speed * 4) {
+            prompt = .near
+        } else if distance <= 300 {
+            prompt = .middle
+        } else if distance <= 1000, speed >= Self.highwaySpeed {
+            prompt = .far
+        } else {
+            return nil
+        }
+        // 直接跳到較近的提示時，較遠的就不再補播。
+        guard prompt.rawValue > lastPrompt else { return nil }
+        lastPrompt = prompt.rawValue
+        if prompt == .near { return .announce(step.instruction) }
+        let spoken = max((distance / 50).rounded() * 50, 50)
+        return .announce("\(DistanceText.string(meters: spoken))後，\(step.instruction)")
+    }
+
+    private static func nextStep(in route: RoutePlan, after progress: Double) -> RouteStep? {
+        route.steps.first { $0.start > max(progress, 1) }
+    }
+
+    private static func guidance(for route: RoutePlan, progress: Double) -> Guidance {
+        let length = route.geometry.length
+        let remaining = max(length - progress, 0)
+        let step = nextStep(in: route, after: progress)
+        return Guidance(
+            instruction: step?.instruction ?? "抵達目的地",
+            turn: step?.turn ?? .arrive,
+            distanceToManeuver: (step?.start ?? length) - progress,
+            remainingDistance: remaining,
+            // 依剩餘里程比例估算；重新規劃時會換成 MapKit 的新估計。
+            remainingTime: length > 0 ? route.travelTime * remaining / length : 0
+        )
+    }
+}
