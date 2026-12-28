@@ -19,12 +19,4 @@ enum Appearance: String, CaseIterable {
         case .night: "夜間"
         }
     }
-
-    var symbol: String {
-        switch self {
-        case .system: "circle.lefthalf.filled"
-        case .day: "sun.max.fill"
-        case .night: "moon.fill"
-        }
-    }
 }

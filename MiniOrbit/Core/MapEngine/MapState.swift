@@ -36,6 +36,13 @@ enum DurationText {
     }
 }
 
+enum SpeedText {
+    static func string(metersPerSecond speed: Double?) -> String {
+        guard let speed, speed >= 0 else { return "-- km/h" }
+        return "\(Int((speed * 3.6).rounded())) km/h"
+    }
+}
+
 enum DistanceText {
     static func string(meters: Double) -> String {
         let rounded = (meters / 10).rounded() * 10

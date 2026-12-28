@@ -71,6 +71,12 @@ struct RouteGeometry {
         return best?.match
     }
 
+    /// 是否近到可以直接從這裡開始走這條路線。
+    func isNear(_ point: CLLocationCoordinate2D) -> Bool {
+        guard let match = match(point, in: 0...length, near: 0) else { return false }
+        return match.offset <= NavigationTracker.joiningDistance
+    }
+
     /// 在某里程處的轉彎角度，右轉為正、左轉為負。
     /// `leaving` 是轉彎後隔多遠才開始量測離開的方向。
     func turnAngle(at distance: Double, leaving gap: Double = 0) -> Double {

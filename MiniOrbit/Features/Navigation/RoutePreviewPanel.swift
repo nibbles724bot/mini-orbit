@@ -2,6 +2,8 @@ import SwiftUI
 
 struct RoutePreviewPanel: View {
     let navigation: NavigationSession
+    let favorites: FavoritesStore
+    @State private var savedRouteID: RoutePlan.ID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -10,6 +12,19 @@ struct RoutePreviewPanel: View {
                     .font(.title3.bold())
                     .lineLimit(1)
                 Spacer(minLength: 12)
+                if let route = navigation.selectedRoute, let destination = navigation.destination {
+                    let isSaved = savedRouteID == route.id
+                    Button {
+                        favorites.add(route, to: destination)
+                        savedRouteID = route.id
+                    } label: {
+                        Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
+                            .font(.title2)
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .disabled(isSaved)
+                    .accessibilityLabel(isSaved ? "已加入最愛路線" : "加入最愛路線")
+                }
                 Button {
                     navigation.stop()
                 } label: {
@@ -24,14 +39,19 @@ struct RoutePreviewPanel: View {
                 ProgressView("規劃路線中…")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-            } else if let message = navigation.message {
-                Text(message)
+            } else if navigation.routes.isEmpty {
+                Text(navigation.message ?? "找不到路線")
                     .foregroundStyle(.secondary)
                 if let destination = navigation.destination {
                     Button("再試一次") { navigation.plan(to: destination) }
                         .buttonStyle(.borderedProminent)
                 }
             } else {
+                if let message = navigation.message {
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(navigation.routes) { route in
                     RouteRow(route: route, isSelected: route.id == navigation.selectedRouteID) {
                         navigation.select(route)

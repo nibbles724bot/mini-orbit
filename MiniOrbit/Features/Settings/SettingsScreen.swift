@@ -1,0 +1,91 @@
+import SwiftUI
+
+struct SettingsScreen: View {
+    @Bindable var settings: AppSettings
+    let favorites: FavoritesStore
+    @Binding var appearance: Appearance
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var renaming: UUID?
+    @State private var newName = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("外觀") {
+                    Picker("日夜模式", selection: $appearance) {
+                        ForEach(Appearance.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Picker("主題", selection: $settings.theme) {
+                        ForEach(ThemeStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                }
+                Section("行駛資訊") {
+                    ForEach(TripField.allCases, id: \.self) { field in
+                        Toggle(field.title, isOn: Binding(
+                            get: { settings.tripFields.contains(field) },
+                            set: { settings.setField(field, visible: $0) }
+                        ))
+                        .disabled(settings.tripFields == [field])
+                    }
+                }
+                Section {
+                    Toggle("圓形螢幕", isOn: $settings.usesRoundCarDisplay)
+                    if let display = settings.carDisplay {
+                        LabeledContent("上次連接的畫面", value: display)
+                    }
+                } header: {
+                    Text("CarPlay")
+                } footer: {
+                    Text("將路線與地圖標示收進圓形可見範圍。轉彎資訊與按鈕的位置由 CarPlay 決定。")
+                }
+                if !favorites.places.isEmpty {
+                    Section("常用地點") {
+                        ForEach(favorites.places) { row($0.name, id: $0.id) }
+                            .onDelete { favorites.removePlaces(at: $0) }
+                    }
+                }
+                if !favorites.routes.isEmpty {
+                    Section("最愛路線") {
+                        ForEach(favorites.routes) { row($0.name, id: $0.id) }
+                            .onDelete { favorites.removeRoutes(at: $0) }
+                    }
+                }
+            }
+            .navigationTitle("設定")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .alert("重新命名", isPresented: Binding(
+                get: { renaming != nil },
+                set: { if !$0 { renaming = nil } }
+            )) {
+                TextField("名稱", text: $newName)
+                Button("儲存") {
+                    if let renaming { favorites.rename(renaming, to: newName) }
+                }
+                Button("取消", role: .cancel) {}
+            }
+        }
+        .tint(Theme.accent)
+    }
+
+    private func row(_ name: String, id: UUID) -> some View {
+        Button {
+            newName = name
+            renaming = id
+        } label: {
+            HStack {
+                Text(name).foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "pencil").foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("重新命名")
+    }
+}

@@ -6,19 +6,28 @@ struct CarPlayMapView: View {
     let navigation: NavigationSession
     let location: LocationEngine
 
+    private var settings: AppSettings { .shared }
+
     var body: some View {
-        MapCanvas(
-            model: map,
-            layout: .car,
-            dimension: map.dimension,
-            tracking: map.tracking,
-            places: map.places,
-            selection: map.selection,
-            focus: map.focus,
-            routes: navigation.routes,
-            selectedRouteID: navigation.selectedRouteID,
-            vehicle: navigation.isDriving ? location.current : nil
-        )
+        GeometryReader { proxy in
+            MapCanvas(
+                model: map,
+                layout: settings.usesRoundCarDisplay ? .roundCar(size: proxy.size) : .car,
+                theme: settings.theme,
+                dimension: map.dimension,
+                tracking: map.tracking,
+                places: map.places,
+                selection: map.selection,
+                focus: map.focus,
+                routes: navigation.routes,
+                selectedRouteID: navigation.selectedRouteID,
+                vehicle: navigation.isDriving ? location.current : nil
+            )
+            .onChange(of: proxy.size, initial: true) { _, size in
+                guard size.width > 0, size.height > 0 else { return }
+                settings.carDisplay = "\(Int(size.width)) × \(Int(size.height))"
+            }
+        }
         .ignoresSafeArea()
     }
 }

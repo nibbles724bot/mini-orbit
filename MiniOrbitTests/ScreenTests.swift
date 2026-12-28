@@ -21,6 +21,7 @@ final class ScreenTests: XCTestCase {
             location: location,
             search: SearchModel(),
             navigation: navigation,
+            favorites: FavoritesStore(defaults: Fixture.defaults()),
             appearance: .constant(.system)
         ).tint(Theme.accent))
         window.makeKeyAndVisible()
@@ -47,6 +48,15 @@ final class ScreenTests: XCTestCase {
         XCTAssertLessThan(mapView.camera.centerCoordinate.distance(to: vehicle), 60)
         XCTAssertGreaterThan(mapView.camera.pitch, 30)
         try save(window, as: "driving")
+
+        let theme = AppSettings.shared.theme
+        defer { AppSettings.shared.theme = theme }
+        AppSettings.shared.theme = .sport
+        try await Task.sleep(for: .seconds(2))
+        let line = try XCTUnwrap(mapView.overlays.first)
+        let renderer = try XCTUnwrap(mapView.renderer(for: line) as? MKPolylineRenderer)
+        XCTAssertEqual(renderer.strokeColor, Palette.sport.route)
+        try save(window, as: "driving-sport")
 
         navigation.stop()
         try await Task.sleep(for: .seconds(1))

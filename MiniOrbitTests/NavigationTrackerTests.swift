@@ -32,6 +32,14 @@ enum Fixture {
         )
     }
 
+    /// 每次都是空的，不影響 App 本身的設定。
+    static func defaults() -> UserDefaults {
+        let name = "test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
     static func route() -> RoutePlan {
         let geometry = RouteGeometry(coordinates: [origin, point(north: 2000, east: 0), point(north: 2000, east: 1000)])
         return RoutePlan(

@@ -5,6 +5,7 @@ final class AppServices {
 
     let location: LocationEngine
     let navigation: NavigationSession
+    let favorites = FavoritesStore(defaults: .standard)
 
     private init() {
         location = LocationEngine()

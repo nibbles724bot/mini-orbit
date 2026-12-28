@@ -22,7 +22,7 @@ struct NavigationTracker {
     private static let offRouteDistance = 40.0
     private static let offRouteFixes = 3
     /// 起點常在停車場或路外，還沒上路前給較大的容許範圍。
-    private static let joiningDistance = 150.0
+    static let joiningDistance = 150.0
     private static let unusableAccuracy = 100.0
     private static let highwaySpeed = 16.0
 

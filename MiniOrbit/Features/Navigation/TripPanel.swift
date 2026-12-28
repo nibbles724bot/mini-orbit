@@ -2,6 +2,9 @@ import SwiftUI
 
 struct TripPanel: View {
     let navigation: NavigationSession
+    let fields: [TripField]
+    /// 公尺／秒；負值代表 GPS 沒有提供。
+    let speed: Double?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -23,11 +26,16 @@ struct TripPanel: View {
             } else if let guidance = navigation.guidance {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(arrival(guidance)) 抵達")
-                            .font(.title3.bold().monospacedDigit())
-                        Text("\(DurationText.string(seconds: guidance.remainingTime)) · \(DistanceText.string(meters: guidance.remainingDistance))")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        // 第一項放大，其餘排成一行。
+                        if let first = fields.first {
+                            Text(text(first, guidance))
+                                .font(.title3.bold().monospacedDigit())
+                        }
+                        if fields.count > 1 {
+                            Text(fields.dropFirst().map { text($0, guidance) }.joined(separator: " · "))
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     Spacer(minLength: 0)
                     if navigation.simulator.isRunning {
@@ -51,6 +59,15 @@ struct TripPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .orbitPanel()
+    }
+
+    private func text(_ field: TripField, _ guidance: Guidance) -> String {
+        switch field {
+        case .arrival: "\(arrival(guidance)) 抵達"
+        case .time: DurationText.string(seconds: guidance.remainingTime)
+        case .distance: DistanceText.string(meters: guidance.remainingDistance)
+        case .speed: SpeedText.string(metersPerSecond: speed)
+        }
     }
 
     private func arrival(_ guidance: Guidance) -> String {

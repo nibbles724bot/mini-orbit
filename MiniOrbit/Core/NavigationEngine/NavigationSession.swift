@@ -56,6 +56,21 @@ final class NavigationSession {
         loadRoutes(from: origin, to: place) { _ in }
     }
 
+    /// 沿用先前儲存的路線。不在路線附近時改為規劃到同一個目的地。
+    func plan(using route: RoutePlan, to place: Place) {
+        guard let origin = location.liveLocation?.coordinate,
+              route.geometry.isNear(origin) else {
+            plan(to: place)
+            if phase == .planning { message = "目前不在這條路線附近，已改為重新規劃" }
+            return
+        }
+        stop()
+        destination = place
+        routes = [route]
+        selectedRouteID = route.id
+        phase = .preview
+    }
+
     func select(_ route: RoutePlan) {
         guard phase == .preview else { return }
         selectedRouteID = route.id
@@ -121,6 +136,7 @@ final class NavigationSession {
     private func begin(_ route: RoutePlan) {
         nextReroute = .distantPast
         phase = .navigating
+        message = nil
         follow(route)
         location.setNavigating(true)
         say("開始導航")

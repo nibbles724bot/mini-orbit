@@ -1,0 +1,145 @@
+import CoreLocation
+import Observation
+
+struct SavedPlace: Codable, Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    let address: String
+    let latitude: Double
+    let longitude: Double
+
+    init(_ place: Place) {
+        id = UUID()
+        name = place.name
+        address = place.address
+        latitude = place.coordinate.latitude
+        longitude = place.coordinate.longitude
+    }
+
+    var place: Place {
+        Place(
+            name: name,
+            address: address,
+            coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        )
+    }
+}
+
+/// 儲存完整路線，之後能照同一條路走，而不是由 MapKit 重新決定。
+struct SavedRoute: Codable, Identifiable, Equatable {
+    struct Step: Codable, Equatable {
+        let instruction: String
+        let position: Double
+    }
+
+    let id: UUID
+    var name: String
+    let destination: SavedPlace
+    let routeName: String
+    let travelTime: TimeInterval
+    let hasTolls: Bool
+    let latitudes: [Double]
+    let longitudes: [Double]
+    let steps: [Step]
+
+    init(_ route: RoutePlan, to place: Place) {
+        id = UUID()
+        name = route.name.isEmpty ? place.name : "\(place.name)（\(route.name)）"
+        destination = SavedPlace(place)
+        routeName = route.name
+        travelTime = route.travelTime
+        hasTolls = route.hasTolls
+        latitudes = route.geometry.coordinates.map(\.latitude)
+        longitudes = route.geometry.coordinates.map(\.longitude)
+        steps = route.steps.map { Step(instruction: $0.instruction, position: $0.position) }
+    }
+
+    var plan: RoutePlan {
+        let geometry = RouteGeometry(coordinates: zip(latitudes, longitudes).map {
+            CLLocationCoordinate2D(latitude: $0, longitude: $1)
+        })
+        return RoutePlan(
+            name: routeName,
+            travelTime: travelTime,
+            hasTolls: hasTolls,
+            geometry: geometry,
+            steps: steps.map {
+                RouteStep(
+                    instruction: $0.instruction,
+                    position: $0.position,
+                    turn: Turn(geometry: geometry, at: $0.position)
+                )
+            }
+        )
+    }
+}
+
+/// 只存在這支手機上。
+@MainActor
+@Observable
+final class FavoritesStore {
+    private(set) var places: [SavedPlace] {
+        didSet { save(places, as: Key.places) }
+    }
+    private(set) var routes: [SavedRoute] {
+        didSet { save(routes, as: Key.routes) }
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults
+
+    private enum Key {
+        static let places = "favoritePlaces"
+        static let routes = "favoriteRoutes"
+    }
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        places = Self.load(Key.places, from: defaults)
+        routes = Self.load(Key.routes, from: defaults)
+    }
+
+    func isSaved(_ place: Place) -> Bool {
+        places.contains { Self.isSame($0, place) }
+    }
+
+    func toggle(_ place: Place) {
+        if isSaved(place) {
+            places.removeAll { Self.isSame($0, place) }
+        } else {
+            places.append(SavedPlace(place))
+        }
+    }
+
+    func add(_ route: RoutePlan, to place: Place) {
+        routes.append(SavedRoute(route, to: place))
+    }
+
+    func rename(_ id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        if let index = places.firstIndex(where: { $0.id == id }) { places[index].name = name }
+        if let index = routes.firstIndex(where: { $0.id == id }) { routes[index].name = name }
+    }
+
+    func removePlaces(at offsets: IndexSet) {
+        places = places.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+    }
+
+    func removeRoutes(at offsets: IndexSet) {
+        routes = routes.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+    }
+
+    /// 使用者可能改過名稱，因此以位置判斷。
+    private static func isSame(_ saved: SavedPlace, _ place: Place) -> Bool {
+        saved.place.coordinate.distance(to: place.coordinate) < 15
+    }
+
+    private static func load<Item: Decodable>(_ key: String, from defaults: UserDefaults) -> [Item] {
+        guard let data = defaults.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([Item].self, from: data)) ?? []
+    }
+
+    private func save<Item: Encodable>(_ items: [Item], as key: String) {
+        if let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: key) }
+    }
+}

@@ -13,7 +13,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let controller = CarPlayMapController(
             interface: interfaceController,
             navigation: AppServices.shared.navigation,
-            location: AppServices.shared.location
+            location: AppServices.shared.location,
+            favorites: AppServices.shared.favorites
         )
         self.controller = controller
         window.rootViewController = controller.mapViewController

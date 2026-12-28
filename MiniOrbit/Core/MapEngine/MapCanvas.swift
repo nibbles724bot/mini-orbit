@@ -6,6 +6,7 @@ struct MapLayout {
     let top: CGFloat
     let bottom: CGFloat
     let bottomWithSelection: CGFloat
+    let side: CGFloat
     /// 顯示整條路線或多個地點時的留白。
     let fitPadding: UIEdgeInsets
 
@@ -13,6 +14,7 @@ struct MapLayout {
         top: 76,
         bottom: 8,
         bottomWithSelection: 130,
+        side: 16,
         fitPadding: UIEdgeInsets(top: 140, left: 60, bottom: 300, right: 90)
     )
     /// CarPlay 會用安全區域回報面板位置，只需少量留白。
@@ -20,8 +22,22 @@ struct MapLayout {
         top: 8,
         bottom: 8,
         bottomWithSelection: 8,
+        side: 16,
         fitPadding: UIEdgeInsets(top: 24, left: 24, bottom: 24, right: 24)
     )
+
+    /// 四角會被圓形螢幕裁掉時，把內容收進橢圓的內接矩形。
+    static func roundCar(size: CGSize) -> MapLayout {
+        let inset = (1 - 1 / 2.0.squareRoot()) / 2
+        let x = size.width * inset, y = size.height * inset
+        return MapLayout(
+            top: y,
+            bottom: y,
+            bottomWithSelection: y,
+            side: x,
+            fitPadding: UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        )
+    }
 }
 
 /// 用 MKMapView（而非 SwiftUI Map），因為 CarPlay 的 CPWindow 需要 UIKit 視圖，
@@ -29,6 +45,7 @@ struct MapLayout {
 struct MapCanvas: UIViewRepresentable {
     let model: MapModel
     let layout: MapLayout
+    let theme: ThemeStyle
     // 以值傳入，讓 SwiftUI 在這些狀態改變時呼叫 updateUIView。
     let dimension: MapDimension
     let tracking: MapTracking
@@ -40,7 +57,7 @@ struct MapCanvas: UIViewRepresentable {
     /// 導航中的車輛位置；nil 時顯示系統的使用者位置。
     let vehicle: CLLocation?
 
-    func makeCoordinator() -> Coordinator { Coordinator(model: model, layout: layout) }
+    func makeCoordinator() -> Coordinator { Coordinator(model: model, layout: layout, theme: theme) }
 
     func makeUIView(context: Context) -> MKMapView {
         let view = MKMapView()
@@ -65,12 +82,14 @@ struct MapCanvas: UIViewRepresentable {
         // 讓指南針與 MapKit 法律標示避開搜尋列及地點卡片。
         view.layoutMargins = UIEdgeInsets(
             top: layout.top,
-            left: 16,
+            left: layout.side,
             bottom: selection == nil ? layout.bottom : layout.bottomWithSelection,
-            right: 16
+            right: layout.side
         )
 
         let coordinator = context.coordinator
+        coordinator.layout = layout
+        coordinator.apply(theme: theme, to: view)
         coordinator.apply(places: places, to: view)
         coordinator.apply(routes: routes, selected: selectedRouteID, to: view)
         coordinator.apply(vehicle: vehicle, to: view)
@@ -85,7 +104,8 @@ struct MapCanvas: UIViewRepresentable {
         static let markerID = "place"
 
         private let model: MapModel
-        private let layout: MapLayout
+        var layout: MapLayout
+        private var theme: ThemeStyle
         // 記住已套用的值，避免重複套用而打斷使用者手勢。
         private var appliedDimension = MapDimension.flat
         private var appliedTracking = MapTracking.none
@@ -101,12 +121,28 @@ struct MapCanvas: UIViewRepresentable {
 
         private var isFollowingVehicle: Bool { vehicle != nil && appliedTracking != .none }
 
-        init(model: MapModel, layout: MapLayout) {
+        init(model: MapModel, layout: MapLayout, theme: ThemeStyle) {
             self.model = model
             self.layout = layout
+            self.theme = theme
         }
 
         // MARK: 狀態 → 地圖
+
+        func apply(theme: ThemeStyle, to view: MKMapView) {
+            guard theme != self.theme else { return }
+            self.theme = theme
+            // 清除紀錄，讓路線以新顏色重畫。
+            appliedRoutes = []
+            for annotation in view.annotations {
+                if let marker = view.view(for: annotation) as? MKMarkerAnnotationView, annotation is PlaceAnnotation {
+                    marker.markerTintColor = theme.palette.marker
+                }
+            }
+            if let vehicle {
+                view.view(for: vehicle)?.image = VehicleAnnotation.image(color: theme.palette.route)
+            }
+        }
 
         func apply(places: [Place], to view: MKMapView) {
             guard places != appliedPlaces else { return }
@@ -334,7 +370,7 @@ struct MapCanvas: UIViewRepresentable {
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             guard let line = overlay as? RouteLine else { return MKOverlayRenderer(overlay: overlay) }
             let renderer = MKPolylineRenderer(polyline: line)
-            renderer.strokeColor = line.isSelected ? Theme.route : Theme.alternateRoute
+            renderer.strokeColor = line.isSelected ? theme.palette.route : theme.palette.alternateRoute
             renderer.lineWidth = line.isSelected ? 8 : 6
             renderer.lineCap = .round
             renderer.lineJoin = .round
@@ -348,7 +384,7 @@ struct MapCanvas: UIViewRepresentable {
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             if annotation is VehicleAnnotation {
                 let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
-                view.image = VehicleAnnotation.image
+                view.image = VehicleAnnotation.image(color: theme.palette.route)
                 view.displayPriority = .required
                 view.zPriority = .max
                 view.isEnabled = false
@@ -356,7 +392,7 @@ struct MapCanvas: UIViewRepresentable {
             }
             guard annotation is PlaceAnnotation else { return nil }
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: Self.markerID, for: annotation)
-            (view as? MKMarkerAnnotationView)?.markerTintColor = Theme.marker
+            (view as? MKMarkerAnnotationView)?.markerTintColor = theme.palette.marker
             return view
         }
 
@@ -399,12 +435,12 @@ private final class VehicleAnnotation: NSObject, MKAnnotation {
         if location.course >= 0 { course = location.course }
     }
 
-    static let image: UIImage = {
+    static func image(color: UIColor) -> UIImage {
         let size = CGSize(width: 44, height: 44)
         return UIGraphicsImageRenderer(size: size).image { _ in
             UIColor.white.setFill()
             UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
-            Theme.route.setFill()
+            color.setFill()
             UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3)).fill()
             let arrow = UIBezierPath()
             arrow.move(to: CGPoint(x: 22, y: 9))
@@ -415,7 +451,7 @@ private final class VehicleAnnotation: NSObject, MKAnnotation {
             UIColor.white.setFill()
             arrow.fill()
         }
-    }()
+    }
 }
 
 private final class PlaceAnnotation: NSObject, MKAnnotation {

@@ -13,6 +13,7 @@ struct MiniOrbitApp: App {
                 location: AppServices.shared.location,
                 search: search,
                 navigation: AppServices.shared.navigation,
+                favorites: AppServices.shared.favorites,
                 appearance: $appearance
             )
             .tint(Theme.accent)

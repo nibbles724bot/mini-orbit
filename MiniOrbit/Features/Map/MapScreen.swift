@@ -7,10 +7,12 @@ struct MapScreen: View {
     let location: LocationEngine
     let search: SearchModel
     let navigation: NavigationSession
+    let favorites: FavoritesStore
     @Binding var appearance: Appearance
 
     @State private var showsLocationHelp = false
     @State private var showsGPXImporter = false
+    @State private var showsSettings = false
     @State private var showsGPXError = false
     @Environment(\.openURL) private var openURL
 
@@ -24,6 +26,7 @@ struct MapScreen: View {
             MapCanvas(
                 model: map,
                 layout: .phone,
+                theme: AppSettings.shared.theme,
                 dimension: map.dimension,
                 tracking: map.tracking,
                 places: map.places,
@@ -42,8 +45,8 @@ struct MapScreen: View {
                     Spacer()
                     MapControls(
                         map: map,
-                        appearance: $appearance,
                         importGPX: navigation.phase == .idle ? { showsGPXImporter = true } : nil,
+                        openSettings: { showsSettings = true },
                         locate: locate
                     )
                 }
@@ -69,6 +72,10 @@ struct MapScreen: View {
                 map.endDriving(hasLocation: location.current != nil)
             }
         }
+        .sheet(isPresented: $showsSettings) {
+            SettingsScreen(settings: .shared, favorites: favorites, appearance: $appearance)
+                .preferredColorScheme(appearance.colorScheme)
+        }
         .fileImporter(isPresented: $showsGPXImporter, allowedContentTypes: Self.gpxTypes) { result in
             if case .success(let url) = result { replayGPX(at: url) }
         }
@@ -90,7 +97,9 @@ struct MapScreen: View {
     @ViewBuilder
     private var topPanel: some View {
         if navigation.phase == .idle {
-            SearchPanel(search: search, map: map)
+            SearchPanel(search: search, map: map, favorites: favorites) { route in
+                navigation.plan(using: route.plan, to: route.destination.place)
+            }
         } else if navigation.isActive, let guidance = navigation.guidance {
             ManeuverBanner(guidance: guidance)
         }
@@ -99,13 +108,15 @@ struct MapScreen: View {
     @ViewBuilder
     private var bottomPanel: some View {
         if isDriving {
-            TripPanel(navigation: navigation)
+            TripPanel(navigation: navigation, fields: AppSettings.shared.tripFields, speed: location.current?.speed)
         } else if navigation.phase != .idle {
-            RoutePreviewPanel(navigation: navigation)
+            RoutePreviewPanel(navigation: navigation, favorites: favorites)
         } else if let place = map.selection {
             PlaceCard(
                 place: place,
                 origin: location.current,
+                isFavorite: favorites.isSaved(place),
+                toggleFavorite: { favorites.toggle(place) },
                 plan: { navigation.plan(to: place) },
                 close: { map.selection = nil }
             )

@@ -71,7 +71,7 @@ final class CarPlayTests: XCTestCase {
             router: FakeRouter([[Fixture.route()]]),
             voice: FakeVoice()
         )
-        let controller = CarPlayMapController(interface: nil, navigation: navigation, location: location)
+        let controller = CarPlayMapController(interface: nil, navigation: navigation, location: location, favorites: FavoritesStore(defaults: Fixture.defaults()))
         controller.start()
         XCTAssertEqual(controller.template.leadingNavigationBarButtons.first?.title, "搜尋")
         XCTAssertEqual(controller.template.mapButtons.count, 4)

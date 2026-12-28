@@ -32,6 +32,9 @@ final class LocationEngine: NSObject {
         manager.requestWhenInUseAuthorization()
     }
 
+    /// 真實位置；模擬行駛時與 `current` 不同。
+    var liveLocation: CLLocation? { isSimulating ? live : current }
+
     /// 導航期間在背景持續定位，結束後立即關閉以節省電力。
     func setNavigating(_ navigating: Bool) {
         manager.allowsBackgroundLocationUpdates = navigating

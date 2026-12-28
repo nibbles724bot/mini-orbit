@@ -11,26 +11,28 @@ final class CarPlayMapController: NSObject {
     private let interface: CPInterfaceController?
     private let navigation: NavigationSession
     private let location: LocationEngine
+    private let favorites: FavoritesStore
     private let map = MapModel()
     private let manager: CarPlayNavigationManager
     private var search: CarPlaySearch?
+    private var hasPushedTemplate = false
     private var isObserving = false
     private var shownPhase: NavigationSession.Phase?
     private var shownMute: Bool?
     private var hasCentered = false
     private var lastPan = CGPoint.zero
 
-    init(interface: CPInterfaceController?, navigation: NavigationSession, location: LocationEngine) {
+    init(interface: CPInterfaceController?, navigation: NavigationSession, location: LocationEngine, favorites: FavoritesStore) {
         self.interface = interface
         self.navigation = navigation
         self.location = location
+        self.favorites = favorites
         manager = CarPlayNavigationManager(template: template, navigation: navigation)
         mapViewController = UIHostingController(
             rootView: CarPlayMapView(map: map, navigation: navigation, location: location)
         )
         super.init()
         template.mapDelegate = self
-        template.guidanceBackgroundColor = Theme.bannerColor
         template.mapButtons = [
             mapButton("location.fill") { $0.recenter() },
             mapButton("plus.magnifyingglass") { $0.map.camera?(.zoom(0.5)) },
@@ -64,6 +66,7 @@ final class CarPlayMapController: NSObject {
     private func update() {
         let phase = navigation.phase
         let isMuted = navigation.isMuted
+        template.guidanceBackgroundColor = AppSettings.shared.theme.palette.banner
         if !hasCentered, location.current != nil {
             hasCentered = true
             if phase == .idle { map.tracking = .follow }
@@ -87,7 +90,7 @@ final class CarPlayMapController: NSObject {
             map.endDriving(hasLocation: location.current != nil)
         }
 
-        if phase != .idle { closeSearch() }
+        if phase != .idle { returnToMap() }
         guard phase == .preview else { return }
         if navigation.routes.isEmpty {
             showProblem(navigation.message ?? "找不到路線")
@@ -102,7 +105,9 @@ final class CarPlayMapController: NSObject {
             template.leadingNavigationBarButtons = [
                 CPBarButton(title: "搜尋") { [weak self] _ in self?.openSearch() },
             ]
-            template.trailingNavigationBarButtons = []
+            template.trailingNavigationBarButtons = [
+                CPBarButton(title: "常用") { [weak self] _ in self?.openFavorites() },
+            ]
         case .planning, .preview:
             template.leadingNavigationBarButtons = [stopButton("取消")]
             template.trailingNavigationBarButtons = []
@@ -159,11 +164,51 @@ final class CarPlayMapController: NSObject {
             self?.navigation.plan(to: place)
         }
         self.search = search
-        interface?.pushTemplate(search.template, animated: true, completion: nil)
+        push(search.template)
     }
 
-    private func closeSearch() {
-        guard search != nil else { return }
+    private func openFavorites() {
+        let places = favorites.places.map { saved in
+            listItem(saved.name, detail: saved.address, symbol: "star.fill") { $0.navigation.plan(to: saved.place) }
+        }
+        let routes = favorites.routes.map { route in
+            listItem(
+                route.name,
+                detail: DurationText.string(seconds: route.travelTime),
+                symbol: "bookmark.fill"
+            ) { $0.navigation.plan(using: route.plan, to: route.destination.place) }
+        }
+        let list = CPListTemplate(title: "常用", sections: [
+            CPListSection(items: places, header: "常用地點", sectionIndexTitle: nil),
+            CPListSection(items: routes, header: "最愛路線", sectionIndexTitle: nil),
+        ].filter { !$0.items.isEmpty })
+        list.emptyViewTitleVariants = ["還沒有常用地點"]
+        list.emptyViewSubtitleVariants = ["請在 iPhone 上加入"]
+        push(list)
+    }
+
+    private func listItem(
+        _ title: String,
+        detail: String,
+        symbol: String,
+        action: @escaping (CarPlayMapController) -> Void
+    ) -> CPListItem {
+        let item = CPListItem(text: title, detailText: detail, image: UIImage(systemName: symbol))
+        item.handler = { [weak self] _, completion in
+            if let self { action(self) }
+            completion()
+        }
+        return item
+    }
+
+    private func push(_ template: CPTemplate) {
+        hasPushedTemplate = true
+        interface?.pushTemplate(template, animated: true, completion: nil)
+    }
+
+    private func returnToMap() {
+        guard hasPushedTemplate else { return }
+        hasPushedTemplate = false
         search = nil
         interface?.popToRootTemplate(animated: true, completion: nil)
     }
