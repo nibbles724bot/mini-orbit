@@ -12,7 +12,8 @@ final class RoutingLiveTests: XCTestCase {
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: .init(latitude: 25.0330, longitude: 121.5645)))
         let route: MKRoute
         do {
-            route = try await XCTUnwrap(MKDirections(request: request).calculate().routes.first)
+            let response = try await MKDirections(request: request).calculate()
+            route = try XCTUnwrap(response.routes.first)
         } catch {
             throw XCTSkip("MapKit 路線服務無法使用：\(error)")
         }
