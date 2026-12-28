@@ -106,6 +106,51 @@ final class NavigationTrackerTests: XCTestCase {
         }
     }
 
+    func testForkIsAnnouncedEarlyWithSide() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        tracker.forks = [RoadFork(position: 1500, side: .left, destination: "桃園")]
+        XCTAssertEqual(tracker.guidance.turn, .keepLeft)
+        var spoken: [String] = []
+        for north in stride(from: 0.0, to: 1500, by: 10) {
+            if case .announce(let text)? = tracker.update(Fixture.fix(north: north, east: 0, speed: 25)) { spoken.append(text) }
+        }
+        XCTAssertEqual(spoken, [
+            "1.5 公里後，叉路靠左，往桃園", "1 公里後，叉路靠左，往桃園",
+            "450 公尺後，叉路靠左，往桃園", "叉路靠左，往桃園",
+        ])
+        _ = tracker.update(Fixture.fix(north: 1510, east: 0))
+        XCTAssertEqual(tracker.guidance.instruction, "右轉")
+    }
+
+    func testConsecutiveForksAreAnnouncedTogether() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        tracker.forks = [RoadFork(position: 1000, side: .right), RoadFork(position: 1300, side: .left)]
+        XCTAssertEqual(
+            tracker.update(Fixture.fix(north: 705, east: 0)), .announce("300 公尺後，叉路靠右，接著叉路靠左")
+        )
+    }
+
+    func testForksCompleteExistingSteps() {
+        func merged(_ instruction: String, _ turn: Turn, _ side: RoadFork.Side) -> [RouteStep] {
+            [RouteStep(instruction: instruction, position: 1000, turn: turn)]
+                .merging([RoadFork(position: 960, side: side)])
+        }
+        XCTAssertEqual(
+            merged("從 25 出口離開", .straight, .right),
+            [RouteStep(instruction: "靠右，從 25 出口離開", position: 960, turn: .keepRight)]
+        )
+        // 指示已說明方向時不重複；兩邊說法不同時以指示為準。
+        XCTAssertEqual(merged("Keep right toward Taipei", .keepRight, .right).first?.instruction, "Keep right toward Taipei")
+        XCTAssertEqual(merged("Keep right toward Taipei", .keepRight, .left).first?.turn, .keepRight)
+        // 路口前的分岔屬於那個右轉。
+        XCTAssertEqual(merged("右轉", .right, .right).count, 1)
+
+        let geometry = Fixture.route().geometry
+        XCTAssertEqual(Turn(geometry: geometry, at: 500, instruction: "靠左行駛，往桃園"), .keepLeft)
+        XCTAssertEqual(Turn(geometry: geometry, at: 500, instruction: "Keep right toward Taipei"), .keepRight)
+        XCTAssertEqual(Turn(geometry: geometry, at: 500, instruction: "直行"), .straight)
+    }
+
     func testOffRouteNeedsConsecutiveFixes() {
         var tracker = NavigationTracker(route: Fixture.route())
         XCTAssertNil(tracker.update(Fixture.fix(north: 500, east: 0)))

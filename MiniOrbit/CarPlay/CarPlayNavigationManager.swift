@@ -14,6 +14,7 @@ final class CarPlayNavigationManager {
     private var trip: CPTrip?
     private var tripRoute: RoutePlan.ID?
     private var stepIndex: Int?
+    private var followUp: RouteStep?
     private var isPaused = false
     private var showsArrival = false
 
@@ -128,13 +129,15 @@ final class CarPlayNavigationManager {
             distance: guidance.distanceToManeuver,
             time: speed > 0 ? guidance.distanceToManeuver / speed : 0
         )
-        if maneuver == nil || stepIndex != guidance.stepIndex {
+        if maneuver == nil || stepIndex != guidance.stepIndex || followUp != guidance.followUp
+            || maneuver?.instructionVariants != [guidance.instruction] {
             let next = Self.makeManeuver(guidance.instruction, turn: guidance.turn)
             next.initialTravelEstimates = toManeuver
             maneuver = next
             stepIndex = guidance.stepIndex
-            let followUp = guidance.followUp.map { Self.makeManeuver($0.instruction, turn: $0.turn) }
-            session?.upcomingManeuvers = [next] + [followUp].compactMap { $0 }
+            followUp = guidance.followUp
+            let second = guidance.followUp.map { Self.makeManeuver($0.instruction, turn: $0.turn) }
+            session?.upcomingManeuvers = [next] + [second].compactMap { $0 }
         }
         if let maneuver { session?.updateEstimates(toManeuver, for: maneuver) }
         if let trip {
@@ -150,6 +153,7 @@ final class CarPlayNavigationManager {
         session = nil
         maneuver = nil
         stepIndex = nil
+        followUp = nil
         trip = nil
         tripRoute = nil
         isPaused = false
@@ -180,7 +184,7 @@ final class CarPlayNavigationManager {
     private static func makeManeuver(_ instruction: String, turn: Turn) -> CPManeuver {
         let maneuver = CPManeuver()
         maneuver.instructionVariants = [instruction]
-        maneuver.symbolImage = UIImage(systemName: turn.symbol)?
+        maneuver.symbolImage = (turn.forkImage ?? UIImage(systemName: turn.symbol))?
             .withTintColor(.white, renderingMode: .alwaysOriginal)
         return maneuver
     }

@@ -3,6 +3,8 @@ import CoreLocation
 /// MapKit 不提供轉彎類型，因此由路線幾何推算，只用來選圖示；文字仍以 MapKit 指示為準。
 enum Turn: Equatable {
     case straight, slightLeft, left, slightRight, right, uTurn, arrive
+    /// 叉路靠左、靠右。角度太小，只看幾何會誤判成直行。
+    case keepLeft, keepRight
 
     init(angle: Double) {
         switch abs(angle) {
@@ -26,9 +28,39 @@ extension Turn {
             self = .uTurn
             return
         }
+        if instruction.contains("靠") || instruction.localizedCaseInsensitiveContains("keep ") {
+            switch Self.side(in: instruction) {
+            case .left: self = .keepLeft; return
+            case .right: self = .keepRight; return
+            default: break
+            }
+        }
         let angle = geometry.turnAngle(at: position)
         let beyond = geometry.turnAngle(at: position, leaving: 40)
         self = abs(angle) >= 50 && abs(beyond) >= 150 ? .uTurn : Turn(angle: angle)
+    }
+
+    /// 指示文字提到的方向；沒提到或兩邊都提到時為 nil。
+    static func side(in instruction: String) -> RoadFork.Side? {
+        func mentions(_ zh: String, _ en: String) -> Bool {
+            instruction.range(of: "[靠向偏往朝]\(zh)|\(zh)[轉側前線]", options: .regularExpression) != nil
+                || instruction.range(of: "\\b\(en)\\b", options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        switch (mentions("左", "left"), mentions("右", "right")) {
+        case (true, false): return .left
+        case (false, true): return .right
+        default: return nil
+        }
+    }
+
+    var isFork: Bool { self == .keepLeft || self == .keepRight }
+
+    /// 角度小到可能其實是叉路，可以用圖資補上方向。
+    var mayBeFork: Bool {
+        switch self {
+        case .straight, .slightLeft, .slightRight, .keepLeft, .keepRight: true
+        case .left, .right, .uTurn, .arrive: false
+        }
     }
 }
 

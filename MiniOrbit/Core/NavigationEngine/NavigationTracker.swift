@@ -31,12 +31,23 @@ struct NavigationTracker {
     private static let unusableAccuracy = 100.0
     /// 兩個轉彎相距在此範圍內時一起提示，駕駛才來得及選車道。
     private static let followUpDistance = 150.0
+    /// 下一個是叉路時更早一起提示，因為需要時間變換車道。
+    private static let forkFollowUpDistance = 500.0
     private static let highwaySpeed = 16.0
     private static let coastMargin = 60.0
 
-    private enum Prompt: Int { case far = 1, middle, near }
+    private enum Prompt: Int { case early = 1, far, middle, near }
 
     let route: RoutePlan
+    /// 由道路圖資找到的叉路，查到後才會有。
+    var forks: [RoadFork] = [] {
+        didSet {
+            steps = route.steps.merging(forks)
+            refreshGuidance()
+        }
+    }
+    /// 路線指示加上叉路。
+    private(set) var steps: [RouteStep]
     private(set) var guidance: Guidance
     private(set) var progress = 0.0
     /// 到過的最遠里程。以此為準，逆向行駛時容許範圍才不會跟著後退。
@@ -50,9 +61,10 @@ struct NavigationTracker {
 
     init(route: RoutePlan) {
         self.route = route
+        steps = route.steps
         let length = route.geometry.length
         secondsPerMeter = length > 0 ? route.travelTime / length : 0
-        guidance = Self.guidance(for: route, progress: 0, secondsPerMeter: secondsPerMeter)
+        guidance = Self.guidance(for: route, steps: route.steps, progress: 0, secondsPerMeter: secondsPerMeter)
     }
 
     mutating func update(_ location: CLLocation) -> Event? {
@@ -80,7 +92,7 @@ struct NavigationTracker {
     /// 收不到 GPS 時依車速推估里程。停在下一個轉彎之前，避免在還沒到的路口轉彎。
     /// 不更新 `farthest`，訊號恢復後即使推估過頭也不會被當成偏離路線。
     mutating func coast(to distance: Double) {
-        let limit = (Self.nextStep(in: route, after: progress)?.position ?? route.geometry.length) - Self.coastMargin
+        let limit = (Self.nextStep(in: steps, after: progress)?.position ?? route.geometry.length) - Self.coastMargin
         progress = max(progress, min(distance, limit))
         refreshGuidance()
     }
@@ -93,7 +105,7 @@ struct NavigationTracker {
     }
 
     private mutating func refreshGuidance() {
-        guidance = Self.guidance(for: route, progress: progress, secondsPerMeter: secondsPerMeter)
+        guidance = Self.guidance(for: route, steps: steps, progress: progress, secondsPerMeter: secondsPerMeter)
     }
 
     private func match(_ point: CLLocationCoordinate2D, tolerance: Double) -> RouteGeometry.Match? {
@@ -114,7 +126,7 @@ struct NavigationTracker {
     }
 
     private mutating func prompt(speed: Double) -> Event? {
-        guard let step = Self.nextStep(in: route, after: progress) else { return nil }
+        guard let step = Self.nextStep(in: steps, after: progress) else { return nil }
         if promptedStep != step.position {
             promptedStep = step.position
             lastPrompt = 0
@@ -122,12 +134,16 @@ struct NavigationTracker {
 
         let distance = guidance.distanceToManeuver
         let prompt: Prompt
-        if distance <= max(40, speed * 4) {
+        // 叉路要先變換車道，每個階段都比一般轉彎早。
+        let isFork = step.turn.isFork
+        if distance <= (isFork ? max(80, speed * 6) : max(40, speed * 4)) {
             prompt = .near
-        } else if distance <= 300 {
+        } else if distance <= (isFork ? max(300, speed * 18) : 300) {
             prompt = .middle
         } else if distance <= 1000, speed >= Self.highwaySpeed {
             prompt = .far
+        } else if isFork, distance <= 2000, speed >= Self.highwaySpeed {
+            prompt = .early
         } else {
             return nil
         }
@@ -141,20 +157,31 @@ struct NavigationTracker {
             return .announce("\(step.instruction)，然後\(next.instruction)")
         }
         let spoken = max((distance / 50).rounded() * 50, 50)
-        return .announce("\(DistanceText.string(meters: spoken))後，\(step.instruction)")
+        var text = "\(DistanceText.string(meters: spoken))後，\(step.instruction)"
+        // 連續的叉路要一次講完，過了第一個才說就來不及了。
+        if prompt == .middle, let next = guidance.followUp, next.turn.isFork { text += "，接著\(next.instruction)" }
+        return .announce(text)
     }
 
-    private static func nextStep(in route: RoutePlan, after progress: Double) -> RouteStep? {
-        route.steps.first { $0.position > max(progress, 1) }
+    private static func nextStep(in steps: [RouteStep], after progress: Double) -> RouteStep? {
+        steps.first { $0.position > max(progress, 1) }
     }
 
-    private static func guidance(for route: RoutePlan, progress: Double, secondsPerMeter: Double) -> Guidance {
+    private static func guidance(
+        for route: RoutePlan,
+        steps: [RouteStep],
+        progress: Double,
+        secondsPerMeter: Double
+    ) -> Guidance {
         let length = route.geometry.length
         let remaining = max(length - progress, 0)
-        let step = nextStep(in: route, after: progress)
-        let index = step.flatMap { route.steps.firstIndex(of: $0) }
-        let next = index.flatMap { $0 + 1 < route.steps.count ? route.steps[$0 + 1] : nil }
-        let followUp = next.flatMap { $0.position - (step?.position ?? 0) <= followUpDistance ? $0 : nil }
+        let step = nextStep(in: steps, after: progress)
+        let index = step.flatMap { steps.firstIndex(of: $0) }
+        let next = index.flatMap { $0 + 1 < steps.count ? steps[$0 + 1] : nil }
+        let followUp = next.flatMap { next -> RouteStep? in
+            let limit = next.turn.isFork ? forkFollowUpDistance : followUpDistance
+            return next.position - (step?.position ?? 0) <= limit ? next : nil
+        }
         return Guidance(
             stepIndex: index,
             instruction: step?.instruction ?? "抵達目的地",

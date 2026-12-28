@@ -36,7 +36,8 @@ jobs:
           xcodebuild test \
             -project MiniOrbit.xcodeproj \
             -scheme MiniOrbit \
-            -destination "platform=iOS Simulator,id=$device"
+            -destination "platform=iOS Simulator,id=$device" \
+            -testLanguage zh-Hant -testRegion TW
         env:
           # TEST_RUNNER_ 開頭的變數會去掉前綴後傳給測試。
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots

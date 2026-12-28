@@ -11,6 +11,10 @@ struct RoadWay {
     let layer: Int
     /// 速限為推定值，不是圖資或官方表列。
     var isEstimated = false
+    /// 圖資的道路分級，例如 motorway_link。
+    var highway = ""
+    /// 路標上的往向。
+    var destination: String?
 }
 
 struct RoadNetwork {
@@ -52,6 +56,7 @@ struct RoadFeatures: Equatable {
     var ground: [ClosedRange<Double>] = []
     /// 最後所在道路的節點，讓下一段接續判斷。
     var exitNodes: Set<Int> = []
+    var forks: [RoadFork] = []
 }
 
 /// 把道路資料對應到路線上。無法確定在哪條路時不給結果，因為錯的速限比沒有速限更糟。
@@ -92,6 +97,7 @@ enum RoadMatcher {
         var elevated: [ClosedRange<Double>] = []
         var ground: [ClosedRange<Double>] = []
         var currentNodes = entryNodes
+        var track: [(position: Double, ways: Set<Int>)] = []
         for position in stride(from: range.lowerBound, through: range.upperBound, by: sampleSpacing) {
             guard let point = route.coordinate(at: position),
                   let before = route.coordinate(at: position - 10),
@@ -117,6 +123,7 @@ enum RoadMatcher {
             ))
             // 高架下方的紅綠燈與高架上的車無關。
             if layers(of: candidates, network.ways).count == 1 {
+                track.append((position, Set(candidates.map(\.way))))
                 for candidate in candidates {
                     signalNodes.formUnion(network.ways[candidate.way].nodes.filter { network.signals[$0] != nil })
                 }
@@ -128,7 +135,8 @@ enum RoadMatcher {
             stacked: stacked,
             elevated: elevated,
             ground: ground,
-            exitNodes: currentNodes
+            exitNodes: currentNodes,
+            forks: ForkFinder(ways: network.ways, route: route).forks(along: track, before: range.upperBound)
         )
     }
 

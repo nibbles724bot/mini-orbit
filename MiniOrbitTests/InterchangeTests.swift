@@ -81,6 +81,10 @@ final class InterchangeTests: XCTestCase {
         log(name, "紅綠燈 \(road.signals.map { Int($0.position) })")
         log(name, "測速 \(road.cameras.map { "\(Int($0.position)) \($0.camera.limit ?? 0) \($0.camera.address)" })")
 
+        for fork in road.forks { log(name, "叉路 \(Int(fork.position)) \(fork.side) \(fork.destination ?? "")") }
+        // 上下交流道至少會經過一個叉路。
+        if name != "穿越" { XCTAssertFalse(road.forks.isEmpty, name) }
+
         var limits: [Int] = []
         var shown = ""
         var spoken = voice.spoken.count
@@ -145,7 +149,7 @@ private final class RecordingRoads: RoadDataProviding {
             let offset = zip(way.coordinates, way.coordinates.dropFirst())
                 .map { point.distance(toSegmentFrom: $0, to: $1) }.min() ?? .infinity
             guard offset < 25 else { return nil }
-            return "\(Int(offset))m 速限\(way.forwardLimit.map(String.init) ?? "無") 層\(way.layer)\(way.isOneway ? " 單行" : "")"
+            return "\(Int(offset))m \(way.highway) 速限\(way.forwardLimit.map(String.init) ?? "無") 層\(way.layer)\(way.isOneway ? " 單行" : "")"
         }
     }
 }

@@ -235,6 +235,7 @@ final class NavigationSession {
         // 隧道內常只剩誤差數百公尺的基地台定位，用了車輛會亂跳。
         guard NavigationTracker.isUsable(update) else { return }
         isCoasting = false
+        applyForks()
         let event = tracker?.update(update)
         guidance = tracker?.guidance
         vehicle = snapped(update)
@@ -267,6 +268,10 @@ final class NavigationSession {
         if let alert = road.takeSpeedAlert(speed: update.speed, at: update.timestamp) { say(alert, interrupting: false) }
     }
 
+    private func applyForks() {
+        if tracker?.forks != road.forks { tracker?.forks = road.forks }
+    }
+
     /// 隧道內沒有 GPS 時，依最後的車速沿路線推估位置。
     func coast(at now: Date) {
         guard phase == .navigating, !location.isSimulating, let lastFix, lastFix.speed >= Self.minCoastSpeed,
@@ -276,6 +281,7 @@ final class NavigationSession {
             isCoasting = false
             return
         }
+        applyForks()
         tracker?.coast(to: lastFix.progress + lastFix.speed * elapsed)
         guard let tracker, let coordinate = tracker.route.geometry.coordinate(at: tracker.progress) else { return }
         isCoasting = true

@@ -63,11 +63,20 @@ struct OverpassClient: RoadDataProviding {
                     isOneway: tags["oneway"] == "yes" || tags["highway"]?.hasPrefix("motorway") == true
                         || tags["junction"] == "roundabout",
                     layer: tags["layer"].flatMap { Int($0) } ?? 0,
-                    isEstimated: local?.isEstimated ?? false
+                    isEstimated: local?.isEstimated ?? false,
+                    highway: tags["highway"] ?? "",
+                    destination: destination(tags)
                 ))
             }
         }
         return network
+    }
+
+    /// 路標常列出好幾個地名，只取前兩個，語音才不會太長。
+    private static func destination(_ tags: [String: String]) -> String? {
+        guard let text = tags["destination"] ?? tags["destination:ref"] else { return nil }
+        let names = text.split(separator: ";").prefix(2).map { $0.trimmingCharacters(in: .whitespaces) }
+        return names.isEmpty ? nil : names.joined(separator: "、")
     }
 
     /// 只接受明確的數字；「none」、「TW:urban」等代碼視為沒有資料。

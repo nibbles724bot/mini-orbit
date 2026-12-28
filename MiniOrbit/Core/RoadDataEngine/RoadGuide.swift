@@ -12,6 +12,8 @@ final class RoadGuide {
     private(set) var isStacked = false
     private(set) var level = RoadLevel.automatic
     private(set) var signals: [RoadSignal] = []
+    /// 匝道與交流道的叉路。
+    private(set) var forks: [RoadFork] = []
     /// 路線上、與目前層級相符的測速照相。
     private(set) var cameras: [RouteCamera] = []
     /// 已進入語音提醒範圍的測速照相。
@@ -79,6 +81,7 @@ final class RoadGuide {
         geometry = nil
         features = [:]
         signals = []
+        forks = []
         isStacked = false
         level = .automatic
         limit = nil
@@ -95,6 +98,7 @@ final class RoadGuide {
         if !isStacked, level != .automatic { level = .automatic }
         let current = features[level] ?? RoadFeatures()
         if signals != current.signals { signals = current.signals }
+        if forks != current.forks { forks = current.forks }
         let zone = current.zones.last { $0.range.contains(progress) }
         updateCameras(current)
         isLimitEstimated = zone?.isEstimated ?? false
@@ -228,6 +232,7 @@ final class RoadGuide {
                 var merged = features[level] ?? RoadFeatures()
                 merged.zones += section.zones
                 merged.signals += section.signals
+                merged.forks += section.forks
                 merged.stacked += section.stacked
                 merged.elevated += section.elevated
                 merged.ground += section.ground

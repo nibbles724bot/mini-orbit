@@ -12,8 +12,7 @@ struct ManeuverBanner: View {
 
     private var content: some View {
         HStack(spacing: 16) {
-            Image(systemName: guidance.turn.symbol)
-                .font(.system(size: 36, weight: .bold))
+            TurnIcon(turn: guidance.turn, size: 40)
                 .frame(width: 48)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -21,12 +20,18 @@ struct ManeuverBanner: View {
                     .font(.title.bold().monospacedDigit())
                 Text(guidance.instruction)
                     .font(.headline)
-                    .lineLimit(2)
+                    // 往向寫在句尾，不能被截斷。
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
                 if let next = guidance.followUp {
-                    Label("然後\(next.instruction)", systemImage: next.turn.symbol)
-                        .font(.subheadline)
-                        .lineLimit(1)
-                        .opacity(0.85)
+                    Label {
+                        Text("然後\(next.instruction)")
+                    } icon: {
+                        TurnIcon(turn: next.turn, size: 14)
+                    }
+                    .font(.subheadline)
+                    .lineLimit(next.turn.isFork ? 2 : 1)
+                    .opacity(0.85)
                 }
             }
             Spacer(minLength: 0)

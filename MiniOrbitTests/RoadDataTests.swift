@@ -119,6 +119,31 @@ final class RoadDataTests: XCTestCase {
         XCTAssertFalse(guide.isStacked)
     }
 
+    func testForksShowWhichSideToTake() {
+        func forks(_ main: String, straight: String, left: String) -> [RoadFork] {
+            var ways = [
+                way([(0, 0), (500, 0), (1000, 0)], limit: 60, oneway: true, nodes: [1, 2, 3]),
+                way([(1000, 0), (1100, -15), (1500, -150)], limit: 60, oneway: true, nodes: [3, 4, 5]),
+                way([(1000, 0), (1500, 0), (2000, 0)], limit: 60, oneway: true, nodes: [3, 6, 7]),
+            ]
+            ways[0].highway = main
+            ways[1].highway = left
+            ways[2].highway = straight
+            ways[2].destination = "桃園"
+            return features(ways).forks
+        }
+        // 匝道分成兩條，路線走右邊。
+        let split = forks("motorway_link", straight: "motorway_link", left: "motorway_link")
+        XCTAssertEqual(split.map(\.side), [.right])
+        XCTAssertEqual(split.first?.position ?? 0, 1000, accuracy: 2)
+        XCTAssertEqual(split.first?.destination, "桃園")
+        // 國道分流。
+        XCTAssertEqual(forks("motorway", straight: "motorway", left: "motorway").count, 1)
+        // 沿主線經過出口、一般道路的岔路都不提示。
+        XCTAssertTrue(forks("motorway", straight: "motorway", left: "motorway_link").isEmpty)
+        XCTAssertTrue(forks("primary", straight: "primary", left: "primary").isEmpty)
+    }
+
     func testSignalsAreGroupedPerJunction() {
         let result = features(
             [way([(0, 0), (500, 0), (520, 0), (1200, 0), (2000, 0)], limit: 50, nodes: [1, 2, 3, 4, 5])],

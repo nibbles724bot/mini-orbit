@@ -40,7 +40,7 @@ struct MapLayout {
         bottomWithSelection: 130,
         side: 16,
         fitPadding: UIEdgeInsets(top: 140, left: 60, bottom: 300, right: 90),
-        driving: Driving(vehicleHeight: 0.65, left: 16, bottom: 155)
+        driving: Driving(vehicleHeight: 0.65, left: 16, bottom: 195)
     )
     /// 橫放時面板在左側。
     static let phoneLandscape = MapLayout(
