@@ -4,7 +4,6 @@ import SwiftUI
 struct CarPlayMapView: View {
     let map: MapModel
     let navigation: NavigationSession
-    let location: LocationEngine
 
     private var settings: AppSettings { .shared }
 
@@ -21,7 +20,7 @@ struct CarPlayMapView: View {
                 focus: map.focus,
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
-                vehicle: navigation.isDriving ? location.current : nil
+                vehicle: navigation.isDriving ? navigation.vehicle : nil
             )
             .onChange(of: proxy.size, initial: true) { _, size in
                 guard size.width > 0, size.height > 0 else { return }

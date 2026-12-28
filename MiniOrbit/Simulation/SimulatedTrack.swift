@@ -22,12 +22,12 @@ struct SimulatedTrack {
         self.init(coordinates: route.geometry.coordinates, speed: max(average, 5))
     }
 
-    /// 時間不完整或沒有遞增時改用固定速度。少於兩個不同位置則回傳 nil。
+    /// 時間不完整或倒退時改用固定速度。少於兩個不同位置則回傳 nil。
     init?(points: [GPXPoint]) {
         guard let first = points.first,
               points.contains(where: { $0.coordinate.distance(to: first.coordinate) > 0 }) else { return nil }
         let dates = points.compactMap(\.time)
-        if dates.count == points.count, zip(dates, dates.dropFirst()).allSatisfy({ $0 < $1 }) {
+        if dates.count == points.count, zip(dates, dates.dropFirst()).allSatisfy({ $0 <= $1 }), dates[0] < dates[dates.count - 1] {
             self.init(
                 coordinates: points.map(\.coordinate),
                 times: dates.map { $0.timeIntervalSince(dates[0]) }
@@ -55,7 +55,7 @@ struct SimulatedTrack {
 
     func sample(at time: TimeInterval) -> Sample {
         guard coordinates.count > 1 else { return Sample(coordinate: start, course: -1, speed: 0) }
-        let next = min(max(times.firstIndex { $0 > time } ?? times.count - 1, 1), times.count - 1)
+        let next = min(max(times.firstIndex(above: time), 1), times.count - 1)
         let from = coordinates[next - 1], to = coordinates[next]
         let span = times[next] - times[next - 1]
         let fraction = span > 0 ? min(max((time - times[next - 1]) / span, 0), 1) : 1

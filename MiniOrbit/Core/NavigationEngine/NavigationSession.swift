@@ -19,6 +19,8 @@ final class NavigationSession {
     private(set) var selectedRouteID: RoutePlan.ID?
     private(set) var guidance: Guidance?
     private(set) var message: String?
+    /// 地圖上的車輛位置。在路線上時貼齊路線，避免 GPS 漂移造成抖動。
+    private(set) var vehicle: CLLocation?
     var isMuted = false {
         didSet { if isMuted { voice.stop() } }
     }
@@ -31,7 +33,10 @@ final class NavigationSession {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var nextReroute = Date.distantPast
 
+    @ObservationIgnored private var failedReroutes = 0
+
     private static let rerouteInterval: TimeInterval = 10
+    private static let maxRerouteInterval: TimeInterval = 60
 
     var isActive: Bool { phase == .navigating || phase == .rerouting }
     var isDriving: Bool { phase.isDriving }
@@ -104,6 +109,13 @@ final class NavigationSession {
         selectedRouteID = nil
         guidance = nil
         message = nil
+        vehicle = nil
+    }
+
+    /// 重播目前的指示。
+    func repeatInstruction() {
+        guard phase == .navigating, let guidance else { return }
+        say("\(DistanceText.string(meters: guidance.distanceToManeuver))後，\(guidance.instruction)")
     }
 
     private func loadRoutes(
@@ -135,6 +147,8 @@ final class NavigationSession {
 
     private func begin(_ route: RoutePlan) {
         nextReroute = .distantPast
+        failedReroutes = 0
+        vehicle = location.current
         phase = .navigating
         message = nil
         follow(route)
@@ -157,12 +171,22 @@ final class NavigationSession {
     }
 
     private func locationChanged(_ update: CLLocation) {
-        guard phase == .navigating, let event = tracker?.update(update) else {
-            if phase == .navigating { guidance = tracker?.guidance }
+        guard isActive else { return }
+        guard phase == .navigating else {
+            vehicle = update
             return
         }
+        let event = tracker?.update(update)
         guidance = tracker?.guidance
+        vehicle = snapped(update)
+        if tracker?.isOnRoute == true, failedReroutes > 0 {
+            // 自行開回原路線，不必再重新規劃。
+            failedReroutes = 0
+            message = nil
+        }
         switch event {
+        case nil:
+            break
         case .announce(let text):
             say(text)
         case .offRoute:
@@ -174,19 +198,37 @@ final class NavigationSession {
         }
     }
 
+    private func snapped(_ update: CLLocation) -> CLLocation {
+        guard let tracker, tracker.isOnRoute,
+              let coordinate = tracker.route.geometry.coordinate(at: tracker.progress) else { return update }
+        return CLLocation(
+            coordinate: coordinate,
+            altitude: update.altitude,
+            horizontalAccuracy: update.horizontalAccuracy,
+            verticalAccuracy: update.verticalAccuracy,
+            course: update.course,
+            speed: update.speed,
+            timestamp: update.timestamp
+        )
+    }
+
     private func reroute(from update: CLLocation) {
         guard let destination else { return }
         phase = .rerouting
-        nextReroute = update.timestamp.addingTimeInterval(Self.rerouteInterval)
+        // 連續失敗（例如沒有網路）時逐步拉長間隔。
+        let interval = Self.rerouteInterval * pow(2, Double(failedReroutes))
+        nextReroute = update.timestamp.addingTimeInterval(min(interval, Self.maxRerouteInterval))
         task = Task {
             let route = (try? await router.routes(from: update.coordinate, to: destination.coordinate))?.first
             guard !Task.isCancelled else { return }
             phase = .navigating
             if let route {
+                failedReroutes = 0
                 message = nil
                 follow(route)
                 say("已重新規劃路線")
             } else {
+                failedReroutes += 1
                 message = "暫時無法重新規劃，將自動重試"
             }
         }

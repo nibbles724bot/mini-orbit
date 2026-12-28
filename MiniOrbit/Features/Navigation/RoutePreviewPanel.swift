@@ -3,7 +3,6 @@ import SwiftUI
 struct RoutePreviewPanel: View {
     let navigation: NavigationSession
     let favorites: FavoritesStore
-    @State private var savedRouteID: RoutePlan.ID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -13,26 +12,15 @@ struct RoutePreviewPanel: View {
                     .lineLimit(1)
                 Spacer(minLength: 12)
                 if let route = navigation.selectedRoute, let destination = navigation.destination {
-                    let isSaved = savedRouteID == route.id
-                    Button {
-                        favorites.add(route, to: destination)
-                        savedRouteID = route.id
-                    } label: {
-                        Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
-                            .font(.title2)
-                            .foregroundStyle(Theme.accent)
-                    }
-                    .disabled(isSaved)
-                    .accessibilityLabel(isSaved ? "已加入最愛路線" : "加入最愛路線")
+                    let isSaved = favorites.isSaved(route)
+                    IconButton(
+                        symbol: isSaved ? "bookmark.fill" : "bookmark",
+                        label: isSaved ? "已加入最愛路線" : "加入最愛路線",
+                        color: Theme.accent
+                    ) { favorites.add(route, to: destination) }
+                        .disabled(isSaved)
                 }
-                Button {
-                    navigation.stop()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityLabel("取消路線")
+                IconButton(symbol: "xmark.circle.fill", label: "取消路線") { navigation.stop() }
             }
 
             if navigation.phase == .planning {
@@ -101,9 +89,8 @@ private struct RouteRow: View {
     }
 
     private var detail: String {
-        var parts = [DistanceText.string(meters: route.geometry.length)]
-        if !route.name.isEmpty { parts.append(route.name) }
-        if route.hasTolls { parts.append("含收費路段") }
-        return parts.joined(separator: " · ")
+        [DistanceText.string(meters: route.geometry.length), route.summary]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
     }
 }

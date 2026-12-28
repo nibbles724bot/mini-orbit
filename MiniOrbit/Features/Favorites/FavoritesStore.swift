@@ -111,7 +111,15 @@ final class FavoritesStore {
     }
 
     func add(_ route: RoutePlan, to place: Place) {
+        guard !isSaved(route) else { return }
         routes.append(SavedRoute(route, to: place))
+    }
+
+    /// 同一條路重新規劃後 ID 會不同，因此比較路徑本身。
+    func isSaved(_ route: RoutePlan) -> Bool {
+        let latitudes = route.geometry.coordinates.map(\.latitude)
+        let longitudes = route.geometry.coordinates.map(\.longitude)
+        return routes.contains { $0.latitudes == latitudes && $0.longitudes == longitudes }
     }
 
     func rename(_ id: UUID, to name: String) {

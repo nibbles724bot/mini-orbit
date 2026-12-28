@@ -10,6 +10,7 @@ final class CarPlayNavigationManager {
     private(set) var session: CPNavigationSession?
     private(set) var maneuver: CPManeuver?
     private var previewedRoutes: [RoutePlan.ID] = []
+    private var previewTrip: CPTrip?
     private var trip: CPTrip?
     private var tripRoute: RoutePlan.ID?
     private var stepIndex: Int?
@@ -60,22 +61,28 @@ final class CarPlayNavigationManager {
     private func showPreview(_ routes: [RoutePlan]) {
         guard routes.map(\.id) != previewedRoutes, let trip = makeTrip(routes) else { return }
         previewedRoutes = routes.map(\.id)
+        previewTrip = trip
         template.showTripPreviews([trip], textConfiguration: CPTripPreviewTextConfiguration(
             startButtonTitle: "開始導航",
             additionalRoutesButtonTitle: "其他路線",
             overviewButtonTitle: "路線總覽"
         ))
-        if let first = routes.first {
-            template.updateEstimates(
-                Self.estimates(distance: first.geometry.length, time: first.travelTime),
-                for: trip
-            )
-        }
+        if let first = routes.first { showEstimates(for: first) }
+    }
+
+    /// 預覽中切換路線時，下方的時間與距離也要跟著換。
+    func showEstimates(for route: RoutePlan) {
+        guard let previewTrip else { return }
+        template.updateEstimates(
+            Self.estimates(distance: route.geometry.length, time: route.travelTime),
+            for: previewTrip
+        )
     }
 
     private func hidePreview() {
         guard !previewedRoutes.isEmpty else { return }
         previewedRoutes = []
+        previewTrip = nil
         template.hideTripPreviews()
     }
 
@@ -89,7 +96,7 @@ final class CarPlayNavigationManager {
             let distance = DistanceText.string(meters: route.geometry.length)
             let choice = CPRouteChoice(
                 summaryVariants: ["\(time) · \(distance)", time],
-                additionalInformationVariants: [route.hasTolls ? "\(route.name) · 含收費路段" : route.name],
+                additionalInformationVariants: [route.summary],
                 selectionSummaryVariants: ["\(time) · \(distance)", time]
             )
             choice.userInfo = route.id

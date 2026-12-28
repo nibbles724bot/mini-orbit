@@ -60,6 +60,26 @@ final class NavigationSessionTests: XCTestCase {
         session.stop()
     }
 
+    func testVehicleSnapsToRoute() async throws {
+        let session = try await drivingSession(FakeRouter([[Fixture.route()]]))
+        drive(north: 500, east: 15, time: 0)
+        let vehicle = try XCTUnwrap(session.vehicle?.coordinate)
+        XCTAssertLessThan(vehicle.distance(to: Fixture.point(north: 500, east: 0)), 1)
+        session.stop()
+        XCTAssertNil(session.vehicle)
+    }
+
+    func testReturningToRouteClearsFailure() async throws {
+        let session = try await drivingSession(FakeRouter([[Fixture.route()], []]))
+        drive(north: 500, east: 0, time: 0)
+        for time in 1...3 { drive(north: 500, east: 200, time: Double(time)) }
+        try await wait { session.phase == .navigating }
+        XCTAssertNotNil(session.message)
+        drive(north: 520, east: 0, time: 4)
+        XCTAssertNil(session.message)
+        session.stop()
+    }
+
     func testArrivalEndsTrip() async throws {
         let session = try await drivingSession(FakeRouter([[Fixture.route()]]))
         drive(north: 2000, east: 500, time: 0)

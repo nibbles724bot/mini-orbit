@@ -10,6 +10,7 @@ struct RouteGeometry {
     }
 
     let coordinates: [CLLocationCoordinate2D]
+    /// 各座標的里程，遞增。
     private let cumulative: [Double]
 
     var length: Double { cumulative.last ?? 0 }
@@ -35,7 +36,7 @@ struct RouteGeometry {
     func coordinate(at distance: Double) -> CLLocationCoordinate2D? {
         guard let first = coordinates.first, let last = coordinates.last else { return nil }
         if distance <= 0 { return first }
-        guard distance < length, let end = cumulative.firstIndex(where: { $0 > distance }) else { return last }
+        guard distance < length, case let end = cumulative.firstIndex(above: distance), end < cumulative.count else { return last }
         let fraction = (distance - cumulative[end - 1]) / (cumulative[end] - cumulative[end - 1])
         return coordinates[end - 1].interpolated(to: coordinates[end], fraction: fraction)
     }
@@ -48,9 +49,11 @@ struct RouteGeometry {
         near progress: Double
     ) -> Match? {
         var best: (match: Match, score: Double)?
-        for index in coordinates.indices.dropFirst() {
+        // 長途路線有上萬個點，每次定位只檢查範圍內的線段。
+        let firstSegment = max(cumulative.firstIndex(above: range.lowerBound.nextDown), 1)
+        for index in firstSegment..<max(coordinates.count, firstSegment) {
             let start = cumulative[index - 1], end = cumulative[index]
-            guard end >= range.lowerBound, start <= range.upperBound else { continue }
+            guard start <= range.upperBound else { break }
 
             // 以 point 為原點的平面座標（公尺）。
             let a = point.offset(to: coordinates[index - 1])
@@ -89,6 +92,18 @@ struct RouteGeometry {
         guard exit.distance(to: after) > 1 else { return 0 }
         let change = exit.bearing(to: after) - before.bearing(to: here)
         return (change + 540).truncatingRemainder(dividingBy: 360) - 180
+    }
+}
+
+extension [Double] {
+    /// 在遞增陣列中二分搜尋第一個大於 `value` 的位置；沒有則回傳 count。
+    func firstIndex(above value: Double) -> Int {
+        var low = 0, high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if self[middle] > value { high = middle } else { low = middle + 1 }
+        }
+        return low
     }
 }
 

@@ -1,15 +1,25 @@
+import CoreLocation
 import SwiftUI
 
 struct TripPanel: View {
     let navigation: NavigationSession
     let fields: [TripField]
-    /// 公尺／秒；負值代表 GPS 沒有提供。
-    let speed: Double?
+    let location: CLLocation?
 
     var body: some View {
+        // 塞車或收不到 GPS 時沒有新位置，仍要定時更新抵達時間與訊號狀態。
+        TimelineView(.periodic(from: .now, by: 5)) { timeline in
+            content(now: timeline.date)
+        }
+    }
+
+    private func content(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if navigation.phase == .rerouting {
                 Label("重新規劃路線中…", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.subheadline)
+            } else if navigation.isActive, !navigation.simulator.isRunning, isSignalLost(now) {
+                Label("GPS 訊號中斷", systemImage: "location.slash.fill")
                     .font(.subheadline)
             } else if let message = navigation.message {
                 Text(message).font(.subheadline)
@@ -61,12 +71,17 @@ struct TripPanel: View {
         .orbitPanel()
     }
 
+    private func isSignalLost(_ now: Date) -> Bool {
+        guard let location else { return true }
+        return now.timeIntervalSince(location.timestamp) > 10
+    }
+
     private func text(_ field: TripField, _ guidance: Guidance) -> String {
         switch field {
         case .arrival: "\(arrival(guidance)) 抵達"
         case .time: DurationText.string(seconds: guidance.remainingTime)
         case .distance: DistanceText.string(meters: guidance.remainingDistance)
-        case .speed: SpeedText.string(metersPerSecond: speed)
+        case .speed: SpeedText.string(metersPerSecond: location?.speed)
         }
     }
 

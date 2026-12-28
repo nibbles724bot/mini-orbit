@@ -14,7 +14,7 @@ struct PlaceCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(place.name)
                     .font(.title3.bold())
-                if !place.address.isEmpty {
+                if !place.address.isEmpty, place.address != place.name {
                     Text(place.address)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -31,18 +31,15 @@ struct PlaceCard: View {
                 .padding(.top, 6)
             }
             Spacer(minLength: 0)
-            Button(action: toggleFavorite) {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.title2)
-                    .foregroundStyle(Theme.accent)
+            HStack(spacing: 0) {
+                IconButton(
+                    symbol: isFavorite ? "star.fill" : "star",
+                    label: isFavorite ? "從常用地點移除" : "加入常用地點",
+                    color: Theme.accent,
+                    action: toggleFavorite
+                )
+                IconButton(symbol: "xmark.circle.fill", label: "關閉", action: close)
             }
-            .accessibilityLabel(isFavorite ? "從常用地點移除" : "加入常用地點")
-            Button(action: close) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityLabel("關閉")
         }
         .padding(16)
         .orbitPanel()

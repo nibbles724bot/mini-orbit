@@ -21,8 +21,7 @@ final class LocationEngine: NSObject {
 
     override init() {
         super.init()
-        manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = 5
+        setPrecision(navigating: false)
         manager.activityType = .automotiveNavigation
         // 設定 delegate 後系統會立即回報目前的權限狀態。
         manager.delegate = self
@@ -37,9 +36,20 @@ final class LocationEngine: NSObject {
 
     /// 導航期間在背景持續定位，結束後立即關閉以節省電力。
     func setNavigating(_ navigating: Bool) {
+        setPrecision(navigating: navigating)
+        // 只給「大概位置」時誤差達數公里，無法導航，因此請求暫時使用精確位置。
+        if navigating, access == .granted, manager.accuracyAuthorization == .reducedAccuracy {
+            manager.requestTemporaryFullAccuracyAuthorization(withPurposeKey: "Navigation")
+        }
         manager.allowsBackgroundLocationUpdates = navigating
         manager.showsBackgroundLocationIndicator = navigating
         manager.pausesLocationUpdatesAutomatically = !navigating
+    }
+
+    /// 導航時不設距離門檻，停車後時速才會歸零；平時降低精度以省電。
+    private func setPrecision(navigating: Bool) {
+        manager.desiredAccuracy = navigating ? kCLLocationAccuracyBestForNavigation : kCLLocationAccuracyNearestTenMeters
+        manager.distanceFilter = navigating ? kCLDistanceFilterNone : 5
     }
 
     func beginSimulation() {

@@ -92,7 +92,7 @@ final class NavigationTrackerTests: XCTestCase {
     }
 
     func testHighwayAddsEarlyPrompt() {
-        XCTAssertEqual(announcements(speed: 25), ["1.0 公里後，右轉", "300 公尺後，右轉", "右轉"])
+        XCTAssertEqual(announcements(speed: 25), ["1 公里後，右轉", "300 公尺後，右轉", "右轉"])
     }
 
     private func announcements(speed: Double) -> [String] {
@@ -149,6 +149,15 @@ final class NavigationTrackerTests: XCTestCase {
             if case .announce(let text)? = tracker.update(Fixture.fix(north: 2000, east: east)) { spoken.append(text) }
         }
         XCTAssertEqual(spoken, ["300 公尺後，抵達"])
+    }
+
+    func testLongRouteMatchesInsideWindow() {
+        let geometry = RouteGeometry(coordinates: (0...20_000).map { Fixture.point(north: Double($0) * 10, east: 0) })
+        let match = geometry.match(Fixture.point(north: 150_004, east: 3), in: 149_950...151_000, near: 150_000)
+        XCTAssertEqual(match?.distance ?? 0, 150_004, accuracy: 5)
+        XCTAssertEqual(match?.offset ?? 99, 3, accuracy: 1)
+        XCTAssertEqual([1.0, 2, 2, 3].firstIndex(above: 2), 3)
+        XCTAssertEqual([1.0].firstIndex(above: 1), 1)
     }
 
     func testArrival() {

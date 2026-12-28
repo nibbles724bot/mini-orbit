@@ -33,8 +33,9 @@ struct NavigationTracker {
     private(set) var progress = 0.0
     /// 到過的最遠里程。以此為準，逆向行駛時容許範圍才不會跟著後退。
     private var farthest = 0.0
-    private var hasJoined = false
+    private(set) var hasJoined = false
     private var missedFixes = 0
+    var isOnRoute: Bool { hasJoined && missedFixes == 0 }
     private var promptedStep: Double?
     private var lastPrompt = 0
 

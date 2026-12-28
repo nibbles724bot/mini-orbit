@@ -24,7 +24,7 @@ final class MapStateTests: XCTestCase {
     func testDistanceText() {
         XCTAssertEqual(DistanceText.string(meters: 0), "0 公尺")
         XCTAssertEqual(DistanceText.string(meters: 347), "350 公尺")
-        XCTAssertEqual(DistanceText.string(meters: 996), "1.0 公里")
+        XCTAssertEqual(DistanceText.string(meters: 996), "1 公里")
         XCTAssertEqual(DistanceText.string(meters: 12_340), "12.3 公里")
     }
 }

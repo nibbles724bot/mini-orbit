@@ -11,6 +11,8 @@ final class PersonalizationTests: XCTestCase {
         let store = FavoritesStore(defaults: defaults)
         store.toggle(destination)
         store.add(Fixture.route(), to: destination)
+        store.add(Fixture.route(), to: destination)
+        XCTAssertEqual(store.routes.count, 1)
         store.rename(try XCTUnwrap(store.places.first?.id), to: "  辦公室 ")
 
         let reloaded = FavoritesStore(defaults: defaults)

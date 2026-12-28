@@ -29,7 +29,7 @@ final class CarPlayMapController: NSObject {
         self.favorites = favorites
         manager = CarPlayNavigationManager(template: template, navigation: navigation)
         mapViewController = UIHostingController(
-            rootView: CarPlayMapView(map: map, navigation: navigation, location: location)
+            rootView: CarPlayMapView(map: map, navigation: navigation)
         )
         super.init()
         template.mapDelegate = self
@@ -168,10 +168,12 @@ final class CarPlayMapController: NSObject {
     }
 
     private func openFavorites() {
-        let places = favorites.places.map { saved in
+        // 車機會限制清單長度，先保留地點，再用剩下的額度放路線。
+        let limit = Int(CPListTemplate.maximumItemCount)
+        let places = favorites.places.prefix(limit).map { saved in
             listItem(saved.name, detail: saved.address, symbol: "star.fill") { $0.navigation.plan(to: saved.place) }
         }
-        let routes = favorites.routes.map { route in
+        let routes = favorites.routes.prefix(max(limit - places.count, 0)).map { route in
             listItem(
                 route.name,
                 detail: DurationText.string(seconds: route.travelTime),
@@ -216,7 +218,9 @@ final class CarPlayMapController: NSObject {
 
 extension CarPlayMapController: @preconcurrency CPMapTemplateDelegate {
     func mapTemplate(_ template: CPMapTemplate, selectedPreviewFor trip: CPTrip, using choice: CPRouteChoice) {
-        if let route = manager.route(for: choice) { navigation.select(route) }
+        guard let route = manager.route(for: choice) else { return }
+        navigation.select(route)
+        manager.showEstimates(for: route)
     }
 
     func mapTemplate(_ template: CPMapTemplate, startedTrip trip: CPTrip, using choice: CPRouteChoice) {

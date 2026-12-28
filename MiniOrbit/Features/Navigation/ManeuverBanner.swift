@@ -2,8 +2,15 @@ import SwiftUI
 
 struct ManeuverBanner: View {
     let guidance: Guidance
+    let repeatInstruction: () -> Void
 
     var body: some View {
+        Button(action: repeatInstruction) { content }
+            .buttonStyle(.plain)
+            .accessibilityHint("重播語音指示")
+    }
+
+    private var content: some View {
         HStack(spacing: 16) {
             Image(systemName: guidance.turn.symbol)
                 .font(.system(size: 36, weight: .bold))

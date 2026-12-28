@@ -21,6 +21,11 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>Navigation</key>
+		<string>導航需要精確位置，才能在正確的路口提示轉彎。</string>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

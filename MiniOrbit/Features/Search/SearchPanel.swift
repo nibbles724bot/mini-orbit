@@ -51,14 +51,10 @@ struct SearchPanel: View {
             if search.isSearching {
                 ProgressView()
             } else if !search.query.isEmpty {
-                Button {
+                IconButton(symbol: "xmark.circle.fill", label: "清除搜尋") {
                     search.query = ""
                     map.clearPlaces()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
                 }
-                .accessibilityLabel("清除搜尋")
             }
         }
         .padding(.horizontal, 16)

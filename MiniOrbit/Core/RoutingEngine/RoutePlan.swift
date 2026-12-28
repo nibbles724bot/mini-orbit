@@ -42,5 +42,10 @@ struct RoutePlan: Identifiable, Equatable {
     let geometry: RouteGeometry
     let steps: [RouteStep]
 
+    /// 路名與收費資訊。
+    var summary: String {
+        [name, hasTolls ? "含收費路段" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     static func == (lhs: RoutePlan, rhs: RoutePlan) -> Bool { lhs.id == rhs.id }
 }

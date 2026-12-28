@@ -47,6 +47,8 @@ enum DistanceText {
     static func string(meters: Double) -> String {
         let rounded = (meters / 10).rounded() * 10
         if rounded < 1000 { return "\(Int(rounded)) 公尺" }
-        return String(format: "%.1f 公里", locale: Locale(identifier: "en_US_POSIX"), meters / 1000)
+        let tenths = Int((meters / 100).rounded())
+        // 整數公里不顯示「.0」，語音也比較自然。
+        return tenths % 10 == 0 ? "\(tenths / 10) 公里" : "\(tenths / 10).\(tenths % 10) 公里"
     }
 }

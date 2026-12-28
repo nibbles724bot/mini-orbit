@@ -14,10 +14,14 @@ struct MapScreen: View {
     @State private var showsGPXImporter = false
     @State private var showsSettings = false
     @State private var showsGPXError = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
     /// 部分 App 匯出的 GPX 只標示為 XML。
     private static let gpxTypes = [UTType(filenameExtension: "gpx"), .xml].compactMap { $0 }
+
+    /// iPad 與橫向時不讓面板橫跨整個地圖。
+    private static let panelWidth: CGFloat = 520
 
     private var isDriving: Bool { navigation.isDriving }
 
@@ -34,12 +38,12 @@ struct MapScreen: View {
                 focus: map.focus,
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
-                vehicle: isDriving ? location.current : nil
+                vehicle: isDriving ? navigation.vehicle : nil
             )
             .ignoresSafeArea()
 
             VStack(spacing: 12) {
-                topPanel
+                topPanel.frame(maxWidth: Self.panelWidth)
                 Spacer(minLength: 0)
                 HStack {
                     Spacer()
@@ -50,11 +54,11 @@ struct MapScreen: View {
                         locate: locate
                     )
                 }
-                bottomPanel
+                bottomPanel.frame(maxWidth: Self.panelWidth)
             }
             .padding(16)
-            .animation(.snappy, value: map.selection)
-            .animation(.snappy, value: navigation.phase)
+            .animation(reduceMotion ? nil : .snappy, value: map.selection)
+            .animation(reduceMotion ? nil : .snappy, value: navigation.phase)
         }
         .onAppear {
             if location.access == .undecided { location.requestAccess() }
@@ -101,14 +105,14 @@ struct MapScreen: View {
                 navigation.plan(using: route.plan, to: route.destination.place)
             }
         } else if navigation.isActive, let guidance = navigation.guidance {
-            ManeuverBanner(guidance: guidance)
+            ManeuverBanner(guidance: guidance) { navigation.repeatInstruction() }
         }
     }
 
     @ViewBuilder
     private var bottomPanel: some View {
         if isDriving {
-            TripPanel(navigation: navigation, fields: AppSettings.shared.tripFields, speed: location.current?.speed)
+            TripPanel(navigation: navigation, fields: AppSettings.shared.tripFields, location: location.current)
         } else if navigation.phase != .idle {
             RoutePreviewPanel(navigation: navigation, favorites: favorites)
         } else if let place = map.selection {
@@ -133,14 +137,23 @@ struct MapScreen: View {
     private func replayGPX(at url: URL) {
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url),
-              let points = try? GPXParser.parse(data),
-              let track = SimulatedTrack(points: points) else {
+        guard let data = try? Data(contentsOf: url) else {
             showsGPXError = true
             return
         }
-        map.clearPlaces()
-        navigation.replay(track)
+        Task {
+            // 長途軌跡可能有數十 MB，解析時不能卡住畫面。
+            let track = await Task.detached {
+                (try? GPXParser.parse(data)).flatMap(SimulatedTrack.init(points:))
+            }.value
+            guard let track else {
+                showsGPXError = true
+                return
+            }
+            guard navigation.phase == .idle else { return }
+            map.clearPlaces()
+            navigation.replay(track)
+        }
     }
 
     private func locate() {
