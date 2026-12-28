@@ -28,10 +28,27 @@ enum MapTracking: Equatable {
     var next: MapTracking { self == .follow ? .heading : .follow }
 }
 
+enum DurationText {
+    static func string(seconds: Double) -> String {
+        let minutes = max(Int((seconds / 60).rounded()), 1)
+        guard minutes >= 60 else { return "\(minutes) 分鐘" }
+        return minutes % 60 == 0 ? "\(minutes / 60) 小時" : "\(minutes / 60) 小時 \(minutes % 60) 分"
+    }
+}
+
+enum SpeedText {
+    static func string(metersPerSecond speed: Double?) -> String {
+        guard let speed, speed >= 0 else { return "-- km/h" }
+        return "\(Int((speed * 3.6).rounded())) km/h"
+    }
+}
+
 enum DistanceText {
     static func string(meters: Double) -> String {
         let rounded = (meters / 10).rounded() * 10
         if rounded < 1000 { return "\(Int(rounded)) 公尺" }
-        return String(format: "%.1f 公里", locale: Locale(identifier: "en_US_POSIX"), meters / 1000)
+        let tenths = Int((meters / 100).rounded())
+        // 整數公里不顯示「.0」，語音也比較自然。
+        return tenths % 10 == 0 ? "\(tenths / 10) 公里" : "\(tenths / 10).\(tenths % 10) 公里"
     }
 }

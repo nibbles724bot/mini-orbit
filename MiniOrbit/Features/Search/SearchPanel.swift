@@ -4,6 +4,8 @@ import SwiftUI
 struct SearchPanel: View {
     @Bindable var search: SearchModel
     let map: MapModel
+    let favorites: FavoritesStore
+    let chooseRoute: (SavedRoute) -> Void
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -19,6 +21,16 @@ struct SearchPanel: View {
             } else if isFocused, !search.suggestions.isEmpty {
                 Divider()
                 suggestionList
+            } else if isFocused, search.query.isEmpty, !favorites.isEmpty {
+                Divider()
+                FavoritesList(
+                    favorites: favorites,
+                    choosePlace: { show([$0]) },
+                    chooseRoute: {
+                        isFocused = false
+                        chooseRoute($0)
+                    }
+                )
             }
         }
         .orbitPanel()
@@ -39,14 +51,10 @@ struct SearchPanel: View {
             if search.isSearching {
                 ProgressView()
             } else if !search.query.isEmpty {
-                Button {
+                IconButton(symbol: "xmark.circle.fill", label: "清除搜尋") {
                     search.query = ""
                     map.clearPlaces()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
                 }
-                .accessibilityLabel("清除搜尋")
             }
         }
         .padding(.horizontal, 16)

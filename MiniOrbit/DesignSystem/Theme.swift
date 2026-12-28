@@ -1,34 +1,21 @@
 import SwiftUI
 import UIKit
 
-/// Mini Orbit 自有的視覺語彙：深青綠＋琥珀色、圓形控制鈕。
+/// Mini Orbit 自有的視覺語彙。顏色取自目前選擇的主題，在畫面中讀取就會隨主題更新。
+@MainActor
 enum Theme {
-    static let accent = dynamic(light: 0x0B7A75, dark: 0x3CCFC4)
-    static let marker = UIColor(rgb: 0xE08A1E)
-    static let panel = dynamic(light: 0xFBF8F2, dark: 0x14201F)
+    static var accent: Color { Color(uiColor: palette.accent) }
+    static var banner: Color { Color(uiColor: palette.banner) }
+    static var panel: Color { Color(uiColor: palette.panel) }
 
     static let cornerRadius: CGFloat = 22
     static let controlSize: CGFloat = 52
 
-    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
-            UIColor(rgb: traits.userInterfaceStyle == .dark ? dark : light)
-        })
-    }
-}
-
-private extension UIColor {
-    convenience init(rgb: UInt32) {
-        self.init(
-            red: CGFloat((rgb >> 16) & 0xFF) / 255,
-            green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255,
-            alpha: 1
-        )
-    }
+    private static var palette: Palette { AppSettings.shared.theme.palette }
 }
 
 extension View {
+    @MainActor
     func orbitPanel() -> some View {
         background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
             .shadow(color: .black.opacity(0.18), radius: 12, y: 4)

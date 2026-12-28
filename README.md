@@ -14,9 +14,17 @@
 
 測試：按 ⌘U。
 
+## 試用導航
+
+- 搜尋地點 → 規劃路線 → 「模擬行駛」，不必移動就能看完整趟導航。行程面板的 `1×` 可切換成 `4×`。
+- 地圖右側的路徑鈕可匯入 GPX，以軌跡當作 GPS 導航到軌跡終點；軌跡偏離規劃路線時會觸發重新規劃。
+
+CI 會把測試時的畫面存成 `screenshots` 附件，可在 GitHub Actions 的執行頁下載。
+
 新增的檔案放進 `MiniOrbit/` 或 `MiniOrbitTests/` 就會自動加入 target。
 
 ## 文件
 
 - [架構](docs/architecture.md)
+- [CarPlay 測試與權限申請](docs/carplay.md)
 - [開發階段](docs/roadmap.md)

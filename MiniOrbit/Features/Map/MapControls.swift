@@ -2,21 +2,24 @@ import SwiftUI
 
 struct MapControls: View {
     let map: MapModel
-    @Binding var appearance: Appearance
+    /// nil 時不顯示匯入鈕。
+    let importGPX: (() -> Void)?
+    let openSettings: () -> Void
     let locate: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
-            Menu {
-                Picker("外觀", selection: $appearance) {
-                    ForEach(Appearance.allCases, id: \.self) { option in
-                        Label(option.title, systemImage: option.symbol).tag(option)
-                    }
+            if let importGPX {
+                Button(action: importGPX) {
+                    RoundControl { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath") }
                 }
-            } label: {
-                RoundControl { Image(systemName: appearance.symbol) }
+                .accessibilityLabel("匯入 GPX 模擬行駛")
             }
-            .accessibilityLabel("外觀：\(appearance.title)")
+
+            Button(action: openSettings) {
+                RoundControl { Image(systemName: "gearshape.fill") }
+            }
+            .accessibilityLabel("設定")
 
             Button {
                 map.dimension = map.dimension.toggled
@@ -24,6 +27,8 @@ struct MapControls: View {
                 // 顯示按下後會切換到的模式。
                 RoundControl { Text(map.dimension == .flat ? "3D" : "2D") }
             }
+            .disabled(PowerMonitor.shared.detail != .full)
+            .opacity(PowerMonitor.shared.detail == .full ? 1 : 0.5)
             .accessibilityLabel(map.dimension == .flat ? "切換到 3D" : "切換到 2D")
 
             Button(action: locate) {
