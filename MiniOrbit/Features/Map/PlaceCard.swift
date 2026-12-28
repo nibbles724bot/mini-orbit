@@ -1,0 +1,36 @@
+import CoreLocation
+import SwiftUI
+
+struct PlaceCard: View {
+    let place: Place
+    let origin: CLLocation?
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(place.name)
+                    .font(.title3.bold())
+                if !place.address.isEmpty {
+                    Text(place.address)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let origin {
+                    Text("直線距離 \(DistanceText.string(meters: place.distance(from: origin)))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            Spacer(minLength: 0)
+            Button(action: close) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityLabel("關閉")
+        }
+        .padding(16)
+        .orbitPanel()
+    }
+}
