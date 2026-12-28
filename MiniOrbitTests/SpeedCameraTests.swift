@@ -78,7 +78,11 @@ final class SpeedCameraTests: XCTestCase {
             )
         }
         let found = CameraMatcher.cameras(
-            [freeway(200, 30, 180), freeway(300, 30.1, 0), freeway(900, 30.7, 180), freeway(950, 30.8, 0)],
+            [
+                freeway(200, 30, 180), freeway(300, 30.1, 0), freeway(900, 30.7, 180), freeway(950, 30.8, 0),
+                // 里程與座標矛盾的一筆，不能拿來判斷別支的方向。
+                freeway(-3000, 30.65, 180),
+            ],
             on: route.geometry
         )
         XCTAssertEqual(found.compactMap(\.camera.milestone), [30, 30.7])

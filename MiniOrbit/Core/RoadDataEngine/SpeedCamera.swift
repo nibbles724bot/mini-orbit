@@ -167,7 +167,13 @@ enum CameraMatcher {
               let after = route.coordinate(at: position + 500) else { return nil }
         func gap(_ other: SpeedCamera) -> Double { abs((other.milestone ?? milestone) - milestone) }
         // 太近的兩支容易受座標誤差影響，太遠則路已轉向。
-        guard let other = others.filter({ (0.5...10).contains(gap($0)) }).min(by: { gap($0) < gap($1) }),
+        // 少數資料的里程與座標互相矛盾，直線距離與里程差不相稱的不能當參考。
+        func isReliable(_ other: SpeedCamera) -> Bool {
+            let gap = gap(other)
+            let distance = camera.coordinate.distance(to: other.coordinate) / 1000
+            return (0.5...10).contains(gap) && (gap * 0.5...gap * 1.1 + 0.5).contains(distance)
+        }
+        guard let other = others.filter(isReliable).min(by: { gap($0) < gap($1) }),
               let otherMilestone = other.milestone else { return nil }
         let towardOther = camera.coordinate.bearing(to: other.coordinate)
         let turn = (before.bearing(to: after) - towardOther + 540).truncatingRemainder(dividingBy: 360) - 180
