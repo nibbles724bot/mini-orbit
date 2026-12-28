@@ -20,8 +20,9 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15
-    timeout-minutes: 30
+    # Apple 晶片的機器常排不到，因此用 Intel 版；要改回來就寫 macos-15。
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
