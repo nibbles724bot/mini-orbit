@@ -30,10 +30,10 @@ final class RoutingLiveTests: XCTestCase {
         XCTAssertEqual(plan.geometry.length, route.distance, accuracy: route.distance * 0.03)
         // 指示要落在轉彎的位置，而不是前一個路口。
         XCTAssertEqual(plan.steps.last?.turn, .arrive)
-        for step in plan.steps where step.instruction.hasPrefix("Turn ") {
+        for step in plan.steps where step.instruction.hasPrefix("右轉") || step.instruction.hasPrefix("左轉") {
             let angle = plan.geometry.turnAngle(at: step.position)
-            if step.instruction.hasPrefix("Turn right") { XCTAssertGreaterThan(angle, 20, step.instruction) }
-            if step.instruction.hasPrefix("Turn left") { XCTAssertLessThan(angle, -20, step.instruction) }
+            if step.instruction.hasPrefix("右轉") { XCTAssertGreaterThan(angle, 20, step.instruction) }
+            if step.instruction.hasPrefix("左轉") { XCTAssertLessThan(angle, -20, step.instruction) }
         }
     }
 }

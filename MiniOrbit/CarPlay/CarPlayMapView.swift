@@ -24,6 +24,7 @@ struct CarPlayMapView: View {
                 focus: map.focus,
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
+                arrowPosition: navigation.arrowPosition,
                 signals: navigation.road.signals,
                 cameras: navigation.road.cameras,
                 vehicle: navigation.isDriving ? navigation.vehicle : nil

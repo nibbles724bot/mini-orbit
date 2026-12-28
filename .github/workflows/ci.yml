@@ -42,6 +42,16 @@ jobs:
           # TEST_RUNNER_ 開頭的變數會去掉前綴後傳給測試。
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
 
+      # 縮小後輸出到紀錄，不必下載附件也能檢查畫面。
+      - name: Print screenshots
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/screenshots" 2>/dev/null || exit 0
+          for file in *.png; do
+            sips -Z 900 -s format jpeg -s formatOptions 45 "$file" --out "$RUNNER_TEMP/shot.jpg" >/dev/null
+            base64 -b 2000 -i "$RUNNER_TEMP/shot.jpg" | sed "s/^/SHOT ${file%.png} /"
+          done
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:

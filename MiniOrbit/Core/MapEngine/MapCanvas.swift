@@ -90,6 +90,8 @@ struct MapCanvas: UIViewRepresentable {
     let focus: MapModel.FocusRequest?
     let routes: [RoutePlan]
     let selectedRouteID: RoutePlan.ID?
+    /// 下一個轉彎在選取路線上的里程。
+    let arrowPosition: Double?
     let signals: [RoadSignal]
     let cameras: [RouteCamera]
     /// 導航中的車輛位置；nil 時顯示系統的使用者位置。
@@ -131,6 +133,7 @@ struct MapCanvas: UIViewRepresentable {
         coordinator.apply(detail: detail, showsTraffic: showsTraffic, isDriving: isDriving, to: view)
         coordinator.apply(places: places, to: view)
         coordinator.apply(routes: routes, selected: selectedRouteID, to: view)
+        coordinator.apply(arrow: arrowPosition, on: routes.first { $0.id == selectedRouteID }, to: view)
         coordinator.apply(signals: signals, to: view)
         coordinator.apply(cameras: cameras, to: view)
         coordinator.apply(vehicle: vehicle, to: view)
@@ -164,6 +167,7 @@ struct MapCanvas: UIViewRepresentable {
         private var appliedCameras: [RouteCamera] = []
         private var appliedRoutes: [RoutePlan.ID] = []
         private var appliedRouteID: RoutePlan.ID?
+        private var appliedArrow: Double?
         private var vehicle: VehicleAnnotation?
         private var followScale = 1.0
 
@@ -202,6 +206,8 @@ struct MapCanvas: UIViewRepresentable {
             // 行駛時只留加油站與充電站，其他店家會干擾看路。
             if isDriving { configuration.pointOfInterestFilter = MKPointOfInterestFilter(including: [.gasStation, .evCharger]) }
             view.preferredConfiguration = configuration
+            // 大樓會把前方路線與匝道遮住，行駛時不畫。
+            view.showsBuildings = !isDriving
         }
 
         func apply(places: [Place], to view: MKMapView) {
@@ -285,13 +291,34 @@ struct MapCanvas: UIViewRepresentable {
             appliedRoutes = routes.map(\.id)
             appliedRouteID = selected
             view.removeOverlays(view.overlays)
+            appliedArrow = nil
             // 選取的路線最後加入，才會疊在其他路線上面。
             let ordered = routes.filter { $0.id != selected } + routes.filter { $0.id == selected }
             for route in ordered {
                 let coordinates = route.geometry.coordinates
+                if route.id == selected {
+                    let casing = RouteLine(coordinates: coordinates, count: coordinates.count)
+                    casing.style = .casing
+                    view.addOverlay(casing, level: .aboveRoads)
+                }
                 let line = RouteLine(coordinates: coordinates, count: coordinates.count)
-                line.isSelected = route.id == selected
+                line.style = route.id == selected ? .selected : .alternate
                 view.addOverlay(line, level: .aboveRoads)
+            }
+        }
+
+        func apply(arrow position: Double?, on route: RoutePlan?, to view: MKMapView) {
+            guard position != appliedArrow else { return }
+            appliedArrow = position
+            view.removeOverlays(view.overlays.filter { $0 is ArrowLine })
+            guard let position, let route else { return }
+            let lines = ManeuverArrow.lines(on: route.geometry, at: position)
+                .map { MKPolyline(coordinates: $0, count: $0.count) }
+            guard !lines.isEmpty else { return }
+            for isCasing in [true, false] {
+                let arrow = ArrowLine(lines)
+                arrow.isCasing = isCasing
+                view.addOverlay(arrow, level: .aboveRoads)
             }
         }
 
@@ -445,10 +472,27 @@ struct MapCanvas: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let arrow = overlay as? ArrowLine {
+                let renderer = MKMultiPolylineRenderer(multiPolyline: arrow)
+                renderer.strokeColor = arrow.isCasing ? theme.palette.banner : .white
+                renderer.lineWidth = arrow.isCasing ? 13 : 7
+                renderer.lineCap = .round
+                renderer.lineJoin = .round
+                return renderer
+            }
             guard let line = overlay as? RouteLine else { return MKOverlayRenderer(overlay: overlay) }
             let renderer = MKPolylineRenderer(polyline: line)
-            renderer.strokeColor = line.isSelected ? theme.palette.route : theme.palette.alternateRoute
-            renderer.lineWidth = line.isSelected ? 8 : 6
+            switch line.style {
+            case .casing:
+                renderer.strokeColor = theme.palette.banner
+                renderer.lineWidth = 13
+            case .selected:
+                renderer.strokeColor = theme.palette.route
+                renderer.lineWidth = 9
+            case .alternate:
+                renderer.strokeColor = theme.palette.alternateRoute
+                renderer.lineWidth = 6
+            }
             renderer.lineCap = .round
             renderer.lineJoin = .round
             return renderer
@@ -506,7 +550,12 @@ struct MapCanvas: UIViewRepresentable {
 }
 
 private final class RouteLine: MKPolyline {
-    var isSelected = false
+    enum Style { case casing, selected, alternate }
+    var style = Style.alternate
+}
+
+private final class ArrowLine: MKMultiPolyline {
+    var isCasing = false
 }
 
 private final class VehicleAnnotation: NSObject, MKAnnotation {

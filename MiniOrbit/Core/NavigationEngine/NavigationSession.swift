@@ -56,11 +56,17 @@ final class NavigationSession {
     private static let minCoastSpeed = 5.0
     private static let refreshInterval: TimeInterval = 300
 
+    private static let arrowDistance = 1500.0
     private static let rerouteInterval: TimeInterval = 10
     private static let maxRerouteInterval: TimeInterval = 60
 
     var isActive: Bool { phase == .navigating || phase == .rerouting }
     var isDriving: Bool { phase.isDriving }
+    /// 要在地圖上畫出箭頭的位置；還很遠時不畫。
+    var arrowPosition: Double? {
+        guard phase == .navigating, let guidance, guidance.distanceToManeuver <= Self.arrowDistance else { return nil }
+        return guidance.maneuverPosition
+    }
     var selectedRoute: RoutePlan? { routes.first { $0.id == selectedRouteID } }
 
     init(

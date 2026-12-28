@@ -8,6 +8,8 @@ struct Guidance: Equatable {
     /// 緊接在後的轉彎；距離夠遠時為 nil。
     var followUp: RouteStep?
     var distanceToManeuver: Double
+    /// 下一個轉彎或叉路的里程；接著就是終點時為 nil。
+    var maneuverPosition: Double?
     var remainingDistance: Double
     var remainingTime: TimeInterval
 
@@ -188,6 +190,7 @@ struct NavigationTracker {
             turn: step?.turn ?? .arrive,
             followUp: followUp,
             distanceToManeuver: (step?.position ?? length) - progress,
+            maneuverPosition: step.flatMap { $0.turn == .arrive ? nil : $0.position },
             remainingDistance: remaining,
             // 依剩餘里程比例估算；行駛中會定時換成 MapKit 的新估計。
             remainingTime: secondsPerMeter * remaining

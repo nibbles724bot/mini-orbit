@@ -41,6 +41,7 @@ struct MapScreen: View {
                 focus: map.focus,
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
+                arrowPosition: navigation.arrowPosition,
                 signals: navigation.road.signals,
                 cameras: navigation.road.cameras,
                 vehicle: isDriving ? navigation.vehicle : nil

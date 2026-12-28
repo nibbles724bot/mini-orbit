@@ -151,6 +151,39 @@ final class NavigationTrackerTests: XCTestCase {
         XCTAssertEqual(Turn(geometry: geometry, at: 500, instruction: "直行"), .straight)
     }
 
+    func testInstructionsAreSplitForGlancing() {
+        func parts(_ text: String) -> [String?] {
+            let result = InstructionText(text)
+            return [result.action, result.road, result.toward]
+        }
+        XCTAssertEqual(parts("稍向右轉上國1 南下，朝桃園前進"), ["稍向右轉", "國1 南下", "桃園"])
+        XCTAssertEqual(parts("靠左行駛上國1，朝桃園前進"), ["靠左", "國1", "桃園"])
+        XCTAssertEqual(parts("靠右，從25號出口下交流道，進入重慶北路"), ["靠右 25號出口", "重慶北路", nil])
+        XCTAssertEqual(parts("右轉進入重慶北路四段，朝社子、三重前進"), ["右轉", "重慶北路四段", "社子、三重"])
+        XCTAssertEqual(parts("靠右行駛，朝台北市區前進"), ["靠右", nil, "台北市區"])
+        XCTAssertEqual(parts("叉路靠左，往桃園"), ["叉路靠左", nil, "桃園"])
+        XCTAssertEqual(parts("在忠孝路迴轉"), ["在忠孝路迴轉", nil, nil])
+        XCTAssertEqual(parts("Keep right toward Taipei"), ["Keep right toward Taipei", nil, nil])
+        XCTAssertEqual(InstructionText("靠右行駛，朝台北市區前進").short, "靠右 往 台北市區")
+        XCTAssertEqual(InstructionText.cleaned("稍向右轉上國1 南S.，朝桃園前進"), "稍向右轉上國1 南下，朝桃園前進")
+    }
+
+    func testArrowPointsAlongTheTurn() {
+        let geometry = Fixture.route().geometry
+        let lines = ManeuverArrow.lines(on: geometry, at: 2000)
+        XCTAssertEqual(lines.count, 2)
+        // 箭身先往北、右轉後往東，箭尖在轉彎後。
+        XCTAssertEqual(lines[0].count, 3)
+        XCTAssertLessThan(lines[0].last!.distance(to: Fixture.point(north: 2000, east: 35)), 1)
+        XCTAssertTrue(lines[1].allSatisfy { $0.longitude <= lines[1][1].longitude })
+        XCTAssertTrue(ManeuverArrow.lines(on: geometry, at: geometry.length).isEmpty)
+
+        var tracker = NavigationTracker(route: Fixture.route())
+        XCTAssertEqual(tracker.guidance.maneuverPosition, 2000)
+        _ = tracker.update(Fixture.fix(north: 2000, east: 100))
+        XCTAssertNil(tracker.guidance.maneuverPosition)
+    }
+
     func testOffRouteNeedsConsecutiveFixes() {
         var tracker = NavigationTracker(route: Fixture.route())
         XCTAssertNil(tracker.update(Fixture.fix(north: 500, east: 0)))
