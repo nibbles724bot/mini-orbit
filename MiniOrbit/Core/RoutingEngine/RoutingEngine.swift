@@ -58,7 +58,7 @@ extension RoutePlan {
                 return RouteStep(
                     instruction: instruction,
                     position: position,
-                    turn: Turn(geometry: geometry, at: position)
+                    turn: Turn(geometry: geometry, at: position, instruction: instruction)
                 )
             }
         )

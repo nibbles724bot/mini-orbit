@@ -36,6 +36,8 @@ final class RoadGuide {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var retryAfter = Date.distantPast
     @ObservationIgnored private var progress = 0.0
+    /// 轉彎的位置；兩個轉彎之間視為同一條路。
+    @ObservationIgnored private var turns: [Double] = []
 
     private static let sectionLength = 10_000.0
     private static let lookahead = 4_000.0
@@ -49,10 +51,12 @@ final class RoadGuide {
         cameraProvider = cameras
     }
 
-    func follow(_ route: RoutePlan) {
+    /// `progress` 是目前所在里程，從路線中途出發時不必查詢已經過去的部分。
+    func follow(_ route: RoutePlan, from progress: Double = 0) {
         reset()
         geometry = route.geometry
-        update(progress: 0)
+        turns = route.steps.map(\.position)
+        update(progress: progress)
         loadCameras(on: route.geometry)
     }
 
@@ -92,9 +96,9 @@ final class RoadGuide {
         let current = features[level] ?? RoadFeatures()
         if signals != current.signals { signals = current.signals }
         let zone = current.zones.last { $0.range.contains(progress) }
-        limit = zone?.limit
-        isLimitEstimated = zone?.isEstimated ?? false
         updateCameras(current)
+        isLimitEstimated = zone?.isEstimated ?? false
+        limit = isLimitEstimated ? cameraLimitOnThisRoad() ?? zone?.limit : zone?.limit
         loadIfNeeded()
     }
 
@@ -103,7 +107,11 @@ final class RoadGuide {
         guard let nextCamera, !announced.contains(nextCamera.camera) else { return nil }
         announced.append(nextCamera.camera)
         let kind = nextCamera.camera.isAverage ? "區間測速" : "測速照相"
-        return nextCamera.camera.limit.map { "前方\(kind)，速限\($0)" } ?? "前方\(kind)"
+        guard let cameraLimit = nextCamera.camera.limit else { return "前方\(kind)" }
+        // 與圖資明確標示的速限差太多，可能是匝道或另一條路的，提醒但不報速限。
+        let zone = features[level]?.zones.last { $0.range.contains(nextCamera.position) }
+        if let zone, !zone.isEstimated, abs(zone.limit - cameraLimit) >= 20 { return "前方\(kind)" }
+        return "前方\(kind)，速限\(cameraLimit)"
     }
 
     /// 持續超速時回傳要播報的內容。降到速限以下之前只提醒一次；推定的速限不提醒。
@@ -123,6 +131,16 @@ final class RoadGuide {
         guard !hasWarnedOfSpeed, date.timeIntervalSince(since) >= Self.speedingDuration else { return nil }
         hasWarnedOfSpeed = true
         return "已超速，速限\(limit)"
+    }
+
+    /// 警政署的速限比推定值可靠，同一條路上有測速照相時改用它的速限。
+    private func cameraLimitOnThisRoad() -> Int? {
+        let start = turns.last { $0 <= progress } ?? 0
+        let end = turns.first { $0 > progress } ?? .infinity
+        return cameras
+            .filter { !$0.camera.isElevated && $0.camera.limit != nil && (start...end).contains($0.position) }
+            .min { abs($0.position - progress) < abs($1.position - progress) }?
+            .camera.limit
     }
 
     private func updateCameras(_ features: RoadFeatures) {

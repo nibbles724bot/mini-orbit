@@ -68,6 +68,55 @@ final class SpeedCameraTests: XCTestCase {
         XCTAssertLessThan(found[0].coordinate.distance(to: Fixture.point(north: 500, east: 0)), 1)
     }
 
+    func testFreewayDirectionFollowsMileage() {
+        // 路線後段往東；里程往東遞增，因此是「南下」，即使角度與南方差 90 度。
+        func freeway(_ east: Double, _ milestone: Double, _ heading: Double) -> SpeedCamera {
+            let point = Fixture.point(north: 2005, east: east)
+            return SpeedCamera(
+                latitude: point.latitude, longitude: point.longitude, address: "", limit: 100, heading: heading,
+                isTrunkRoad: true, isAverage: false, isElevated: false, freeway: "國道一號", milestone: milestone
+            )
+        }
+        let found = CameraMatcher.cameras(
+            [freeway(200, 30, 180), freeway(300, 30.1, 0), freeway(900, 30.7, 180), freeway(950, 30.8, 0)],
+            on: route.geometry
+        )
+        XCTAssertEqual(found.compactMap(\.camera.milestone), [30, 30.7])
+    }
+
+    func testCameraCorrectsEstimatedLimit() async throws {
+        var road = RoadWay(
+            nodes: [1, 2], coordinates: [Fixture.origin, Fixture.point(north: 2000, east: 0)],
+            forwardLimit: 50, backwardLimit: 50, isOneway: false, layer: 0
+        )
+        for (isEstimated, expected) in [(true, 60), (false, 50)] {
+            road.isEstimated = isEstimated
+            let guide = RoadGuide(
+                provider: FixedRoads(result: RoadNetwork(ways: [road])),
+                cameras: FakeCameras(items: [camera(north: 1500, limit: 60)])
+            )
+            guide.follow(route)
+            try await wait { guide.limit != nil && !guide.cameras.isEmpty }
+            guide.update(progress: 500)
+            XCTAssertEqual(guide.limit, expected)
+        }
+    }
+
+    func testConflictingCameraLimitIsNotSpoken() async throws {
+        let road = RoadWay(
+            nodes: [1, 2], coordinates: [Fixture.origin, Fixture.point(north: 2000, east: 0)],
+            forwardLimit: 100, backwardLimit: 100, isOneway: false, layer: 0
+        )
+        let guide = RoadGuide(
+            provider: FixedRoads(result: RoadNetwork(ways: [road])),
+            cameras: FakeCameras(items: [camera(north: 900, limit: 50)])
+        )
+        guide.follow(route)
+        try await wait { guide.limit != nil && !guide.cameras.isEmpty }
+        guide.update(progress: 500)
+        XCTAssertEqual(guide.takeCameraAlert(), "前方測速照相")
+    }
+
     func testWarnsOnceWithinRange() async throws {
         let guide = RoadGuide(provider: nil, cameras: FakeCameras(items: [camera(north: 1500)]))
         guide.follow(route)

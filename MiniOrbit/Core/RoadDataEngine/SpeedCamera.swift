@@ -15,6 +15,9 @@ struct SpeedCamera: Equatable {
     let isAverage: Bool
     /// 地址明確寫出在高架道路上。
     let isElevated: Bool
+    /// 國道名稱與里程，例如「國道一號」37 公里。
+    var freeway: String?
+    var milestone: Double?
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -51,9 +54,16 @@ extension SpeedCamera {
                 heading: heading(from: direction),
                 isTrunkRoad: row[city].hasPrefix("國道") || row[city].hasPrefix("台") || place.hasPrefix("台"),
                 isAverage: (place + direction).contains("區間"),
-                isElevated: place.contains("高架") && !place.contains("高架下") && !place.contains("高架橋")
+                isElevated: place.contains("高架") && !place.contains("高架下") && !place.contains("高架橋"),
+                freeway: row[city].hasPrefix("國道") ? row[city] : nil,
+                milestone: row[city].hasPrefix("國道") ? milestone(in: place) : nil
             )
         }
+    }
+
+    private static func milestone(in address: String) -> Double? {
+        guard let match = address.firstMatch(of: /(\d+(?:\.\d+)?)公里/) else { return nil }
+        return Double(match.1)
     }
 
     /// 「北向南」、「往南」、「南向」、「南下」都代表往南行駛。寫法不明確時回傳 nil，寧可兩個方向都提醒。
@@ -124,13 +134,16 @@ enum CameraMatcher {
             west = min(west, point.longitude)
             east = max(east, point.longitude)
         }
+        let freeways = Dictionary(grouping: cameras.filter { $0.milestone != nil }) { $0.freeway }
         return cameras.compactMap { camera -> RouteCamera? in
             guard (south - margin...north + margin).contains(camera.latitude),
                   (west - margin...east + margin).contains(camera.longitude),
                   let match = route.match(camera.coordinate, in: 0...route.length, near: 0),
                   match.offset <= maxOffset,
                   let coordinate = route.coordinate(at: match.distance) else { return nil }
-            if let heading = camera.heading,
+            if let faces = facesFreewayTraffic(camera, at: match.distance, on: route, among: freeways[camera.freeway] ?? []) {
+                guard faces else { return nil }
+            } else if let heading = camera.heading,
                let before = route.coordinate(at: match.distance - 30),
                let after = route.coordinate(at: match.distance + 30) {
                 let turn = (before.bearing(to: after) - heading + 540).truncatingRemainder(dividingBy: 360) - 180
@@ -139,5 +152,26 @@ enum CameraMatcher {
             return RouteCamera(position: match.distance, coordinate: coordinate, camera: camera)
         }
         .sorted { $0.position < $1.position }
+    }
+
+    /// 國道的「南下／北上」指整條路的方向，東西走向的路段無法用角度判斷。
+    /// 里程固定往南、往東遞增，因此看行進方向是朝里程大或小的一端。資料不足時回傳 nil。
+    private static func facesFreewayTraffic(
+        _ camera: SpeedCamera,
+        at position: Double,
+        on route: RouteGeometry,
+        among others: [SpeedCamera]
+    ) -> Bool? {
+        guard let heading = camera.heading, let milestone = camera.milestone,
+              let before = route.coordinate(at: position - 500),
+              let after = route.coordinate(at: position + 500) else { return nil }
+        func gap(_ other: SpeedCamera) -> Double { abs((other.milestone ?? milestone) - milestone) }
+        // 太近的兩支容易受座標誤差影響，太遠則路已轉向。
+        guard let other = others.filter({ (0.5...10).contains(gap($0)) }).min(by: { gap($0) < gap($1) }),
+              let otherMilestone = other.milestone else { return nil }
+        let towardOther = camera.coordinate.bearing(to: other.coordinate)
+        let turn = (before.bearing(to: after) - towardOther + 540).truncatingRemainder(dividingBy: 360) - 180
+        let isIncreasing = (abs(turn) < 90) == (otherMilestone > milestone)
+        return isIncreasing == (90...180).contains(heading)
     }
 }

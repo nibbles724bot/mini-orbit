@@ -67,7 +67,7 @@ struct SavedRoute: Codable, Identifiable, Equatable {
                 RouteStep(
                     instruction: $0.instruction,
                     position: $0.position,
-                    turn: Turn(geometry: geometry, at: $0.position)
+                    turn: Turn(geometry: geometry, at: $0.position, instruction: $0.instruction)
                 )
             }
         )

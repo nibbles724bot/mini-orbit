@@ -208,7 +208,11 @@ final class NavigationSession {
         isCoasting = false
         refreshTask?.cancel()
         nextRefresh = .distantFuture
-        road.follow(route)
+        let here = location.current.flatMap {
+            route.geometry.match($0.coordinate, in: 0...route.geometry.length, near: 0)
+        }
+        let isNear = (here?.offset ?? .infinity) <= NavigationTracker.joiningDistance
+        road.follow(route, from: isNear ? here?.distance ?? 0 : 0)
     }
 
     private func endDrive() {

@@ -9,6 +9,7 @@ import XCTest
 final class InterchangeTests: XCTestCase {
     private static let interchange = CLLocationCoordinate2D(latitude: 25.0775, longitude: 121.5131)
     private static let datong = CLLocationCoordinate2D(latitude: 25.0640, longitude: 121.5136)
+    private static let dalongdong = CLLocationCoordinate2D(latitude: 25.0715, longitude: 121.5138)
     private static let shezi = CLLocationCoordinate2D(latitude: 25.0868, longitude: 121.5115)
     private static let linkou = CLLocationCoordinate2D(latitude: 25.0700, longitude: 121.3700)
 
@@ -22,19 +23,23 @@ final class InterchangeTests: XCTestCase {
     }
 
     func testEnteringTheFreeway() async throws {
-        let drive = try await drive(from: Self.datong, to: Self.linkou, as: "上國道")
+        let drive = try await drive(from: Self.dalongdong, to: Self.linkou, as: "上國道")
+        // 往林口是南下，不該提醒北向的測速照相。
+        XCTAssertFalse(drive.cameras.contains { $0.contains("北向") }, "\(drive.cameras)")
         XCTAssertTrue(drive.limits.contains { $0 >= 80 }, "\(drive.limits)")
     }
 
     func testLeavingTheFreeway() async throws {
-        _ = try await drive(from: Self.linkou, to: Self.datong, as: "下國道")
+        let drive = try await drive(from: Self.linkou, to: Self.datong, as: "下國道")
+        XCTAssertFalse(drive.cameras.contains { $0.contains("南向") }, "\(drive.cameras)")
+        XCTAssertTrue(drive.limits.last.map { $0 <= 60 } ?? false, "\(drive.limits)")
     }
 
     private func drive(
         from start: CLLocationCoordinate2D,
         to end: CLLocationCoordinate2D,
         as name: String
-    ) async throws -> (limits: [Int], spoken: [String]) {
+    ) async throws -> (limits: [Int], cameras: [String]) {
         guard let plan = try? await RoutingEngine().routes(from: start, to: end).first else {
             throw XCTSkip("路線服務無法使用")
         }
@@ -45,8 +50,9 @@ final class InterchangeTests: XCTestCase {
 
         // 只走交流道前後各 2 公里，前段直接略過。
         let from = max(crossing.distance - 2000, 0)
-        let until = min(crossing.distance + 2000, geometry.length)
-        let road = RoadGuide(provider: OverpassClient(), cameras: SpeedCameraStore())
+        let until = min(crossing.distance + 2000, geometry.length - 50)
+        let source = RecordingRoads()
+        let road = RoadGuide(provider: source, cameras: SpeedCameraStore())
         let session = NavigationSession(
             location: location, router: FakeRouter([[plan]]), voice: voice, road: road
         )
@@ -87,6 +93,9 @@ final class InterchangeTests: XCTestCase {
             if state != shown {
                 shown = state
                 log(name, "\(Int(distance)) \(state)")
+                if road.limit == nil, let point = geometry.coordinate(at: distance + 30) {
+                    log(name, "　附近道路 \(source.describe(near: point))")
+                }
             }
             for text in voice.spoken.dropFirst(spoken) { log(name, "\(Int(distance)) 語音：\(text)") }
             spoken = voice.spoken.count
@@ -97,7 +106,7 @@ final class InterchangeTests: XCTestCase {
                 try window.save(as: "interchange-\(["穿越": "under", "上國道": "enter", "下國道": "leave"][name] ?? "")")
             }
         }
-        return (limits, voice.spoken)
+        return (limits, road.cameras.map(\.camera.address))
     }
 
     private func show(map: MapModel, session: NavigationSession) throws -> UIWindow {
@@ -117,5 +126,26 @@ final class InterchangeTests: XCTestCase {
 
     private func log(_ name: String, _ text: String) {
         print("CROSS \(name) \(text)")
+    }
+}
+
+/// 保留查到的道路，速限空白時可印出原因。
+@MainActor
+private final class RecordingRoads: RoadDataProviding {
+    private var ways: [RoadWay] = []
+
+    func network(along path: [CLLocationCoordinate2D]) async throws -> RoadNetwork {
+        let result = try await OverpassClient().network(along: path)
+        ways += result.ways
+        return result
+    }
+
+    func describe(near point: CLLocationCoordinate2D) -> [String] {
+        ways.compactMap { way in
+            let offset = zip(way.coordinates, way.coordinates.dropFirst())
+                .map { point.distance(toSegmentFrom: $0, to: $1) }.min() ?? .infinity
+            guard offset < 25 else { return nil }
+            return "\(Int(offset))m 速限\(way.forwardLimit.map(String.init) ?? "無") 層\(way.layer)\(way.isOneway ? " 單行" : "")"
+        }
     }
 }

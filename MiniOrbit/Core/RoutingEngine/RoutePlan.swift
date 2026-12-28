@@ -16,9 +16,14 @@ enum Turn: Equatable {
 
 extension Turn {
     /// 分隔島道路的迴轉在幾何上是連續兩個同向轉彎，所以要再往前看一段。
-    init(geometry: RouteGeometry, at position: Double) {
+    /// 指示明確寫出迴轉時直接採用。
+    init(geometry: RouteGeometry, at position: Double, instruction: String = "") {
         guard position < geometry.length - 1 else {
             self = .arrive
+            return
+        }
+        if instruction.contains("迴轉") || instruction.localizedCaseInsensitiveContains("U-turn") {
+            self = .uTurn
             return
         }
         let angle = geometry.turnAngle(at: position)
