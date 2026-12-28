@@ -24,10 +24,11 @@ extension RoutePlan {
     init(route: MKRoute) {
         // 由各步驟的折線接成整條路線，步驟里程才會與幾何完全一致。
         var coordinates: [CLLocationCoordinate2D] = []
-        var starts: [(instruction: String, index: Int)] = []
+        // MapKit 的指示是在該步驟的「終點」執行：先走完這一段，再依指示轉彎。
+        var maneuvers: [(instruction: String, endCount: Int)] = []
         for step in route.steps {
-            starts.append((step.instructions, max(coordinates.count - 1, 0)))
             coordinates += step.polyline.coordinates
+            maneuvers.append((step.instructions, coordinates.count))
         }
         if coordinates.count < 2 { coordinates = route.polyline.coordinates }
 
@@ -37,13 +38,13 @@ extension RoutePlan {
             travelTime: route.expectedTravelTime,
             hasTolls: route.hasTolls,
             geometry: geometry,
-            steps: starts.compactMap { instruction, index in
+            steps: maneuvers.compactMap { instruction, endCount in
                 guard !instruction.isEmpty else { return nil }
-                let start = RouteGeometry(coordinates: Array(coordinates.prefix(index + 1))).length
+                let position = RouteGeometry(coordinates: Array(coordinates.prefix(endCount))).length
                 return RouteStep(
                     instruction: instruction,
-                    start: start,
-                    turn: Turn(angle: geometry.turnAngle(at: start))
+                    position: position,
+                    turn: Turn(geometry: geometry, at: position)
                 )
             }
         )

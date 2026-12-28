@@ -72,12 +72,16 @@ struct RouteGeometry {
     }
 
     /// 在某里程處的轉彎角度，右轉為正、左轉為負。
-    func turnAngle(at distance: Double, reach: Double = 25) -> Double {
+    /// `leaving` 是轉彎後隔多遠才開始量測離開的方向。
+    func turnAngle(at distance: Double, leaving gap: Double = 0) -> Double {
         guard distance > 1, distance < length - 1,
-              let before = coordinate(at: distance - reach),
+              let before = coordinate(at: distance - 25),
               let here = coordinate(at: distance),
-              let after = coordinate(at: distance + reach) else { return 0 }
-        let change = here.bearing(to: after) - before.bearing(to: here)
+              let after = coordinate(at: distance + gap + 25),
+              let exit = coordinate(at: distance + gap) else { return 0 }
+        // 路線在量測範圍內就結束，沒有方向可言。
+        guard exit.distance(to: after) > 1 else { return 0 }
+        let change = exit.bearing(to: after) - before.bearing(to: here)
         return (change + 540).truncatingRemainder(dividingBy: 360) - 180
     }
 }

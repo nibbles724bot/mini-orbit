@@ -23,11 +23,17 @@ final class RoutingLiveTests: XCTestCase {
         }
         let plan = RoutePlan(route: route)
         for step in plan.steps {
-            print("PLAN start=\(step.start) angle=\(plan.geometry.turnAngle(at: step.start)) \(step.instruction)")
+            print("PLAN position=\(step.position) turn=\(step.turn) \(step.instruction)")
         }
         print("TOTAL route=\(route.distance) plan=\(plan.geometry.length)")
 
         XCTAssertEqual(plan.geometry.length, route.distance, accuracy: route.distance * 0.03)
-        XCTAssertFalse(plan.steps.isEmpty)
+        // 指示要落在轉彎的位置，而不是前一個路口。
+        XCTAssertEqual(plan.steps.last?.turn, .arrive)
+        for step in plan.steps where step.instruction.hasPrefix("Turn ") {
+            let angle = plan.geometry.turnAngle(at: step.position)
+            if step.instruction.hasPrefix("Turn right") { XCTAssertGreaterThan(angle, 20, step.instruction) }
+            if step.instruction.hasPrefix("Turn left") { XCTAssertLessThan(angle, -20, step.instruction) }
+        }
     }
 }

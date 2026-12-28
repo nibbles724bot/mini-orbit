@@ -14,10 +14,23 @@ enum Turn: Equatable {
     }
 }
 
+extension Turn {
+    /// 分隔島道路的迴轉在幾何上是連續兩個同向轉彎，所以要再往前看一段。
+    init(geometry: RouteGeometry, at position: Double) {
+        guard position < geometry.length - 1 else {
+            self = .arrive
+            return
+        }
+        let angle = geometry.turnAngle(at: position)
+        let beyond = geometry.turnAngle(at: position, leaving: 40)
+        self = abs(angle) >= 50 && abs(beyond) >= 150 ? .uTurn : Turn(angle: angle)
+    }
+}
+
 struct RouteStep: Equatable {
     let instruction: String
     /// 執行此指示的位置，以路線里程表示。
-    let start: Double
+    let position: Double
     let turn: Turn
 }
 

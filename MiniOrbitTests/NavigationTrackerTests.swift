@@ -40,8 +40,8 @@ enum Fixture {
             hasTolls: false,
             geometry: geometry,
             steps: [
-                RouteStep(instruction: "出發", start: 0, turn: .straight),
-                RouteStep(instruction: "右轉", start: 2000, turn: Turn(angle: geometry.turnAngle(at: 2000))),
+                RouteStep(instruction: "右轉", position: 2000, turn: Turn(geometry: geometry, at: 2000)),
+                RouteStep(instruction: "抵達", position: geometry.length, turn: .arrive),
             ]
         )
     }
@@ -52,9 +52,18 @@ final class NavigationTrackerTests: XCTestCase {
         let route = Fixture.route()
         XCTAssertEqual(route.geometry.length, 3000, accuracy: 2)
         XCTAssertEqual(route.geometry.turnAngle(at: 2000), 90, accuracy: 3)
-        XCTAssertEqual(route.steps[1].turn, .right)
+        XCTAssertEqual(route.steps[0].turn, .right)
         XCTAssertEqual(Turn(angle: -90), .left)
         XCTAssertEqual(Turn(angle: 175), .uTurn)
+
+        // 跨越 20 公尺寬分隔島的迴轉。
+        let divided = RouteGeometry(coordinates: [
+            Fixture.origin,
+            Fixture.point(north: 500, east: 0),
+            Fixture.point(north: 500, east: -20),
+            Fixture.point(north: 0, east: -20),
+        ])
+        XCTAssertEqual(Turn(geometry: divided, at: 500), .uTurn)
     }
 
     func testProgressAndRemainingTime() {
@@ -123,6 +132,15 @@ final class NavigationTrackerTests: XCTestCase {
             XCTAssertNil(tracker.update(Fixture.fix(north: 500, east: 900, accuracy: 400)))
         }
         XCTAssertEqual(tracker.progress, 0)
+    }
+
+    func testArrivalIsPromptedOnceBeforehand() {
+        var tracker = NavigationTracker(route: Fixture.route())
+        var spoken: [String] = []
+        for east in stride(from: 100.0, through: 965, by: 5) {
+            if case .announce(let text)? = tracker.update(Fixture.fix(north: 2000, east: east)) { spoken.append(text) }
+        }
+        XCTAssertEqual(spoken, ["300 公尺後，抵達"])
     }
 
     func testArrival() {

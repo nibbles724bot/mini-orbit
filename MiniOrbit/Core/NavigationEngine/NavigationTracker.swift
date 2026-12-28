@@ -29,6 +29,8 @@ struct NavigationTracker {
     let route: RoutePlan
     private(set) var guidance: Guidance
     private(set) var progress = 0.0
+    /// 到過的最遠里程。以此為準，逆向行駛時容許範圍才不會跟著後退。
+    private var farthest = 0.0
     private var hasJoined = false
     private var missedFixes = 0
     private var promptedStep: Double?
@@ -50,6 +52,7 @@ struct NavigationTracker {
         missedFixes = 0
         if match.offset <= tolerance { hasJoined = true }
         progress = match.distance
+        farthest = max(farthest, progress)
         guidance = Self.guidance(for: route, progress: progress)
 
         if hasJoined, guidance.remainingDistance <= Self.arrivalDistance { return .arrived }
@@ -61,8 +64,8 @@ struct NavigationTracker {
         let allowed = hasJoined ? tolerance : max(tolerance, Self.joiningDistance)
 
         // 先看目前里程附近。往回最多 50 公尺，因此逆向行駛會被判定為偏離。
-        let lower = min(max(progress - 50, 0), length)
-        let window = lower...min(progress + 1000, length)
+        let lower = min(max(farthest - 50, 0), length)
+        let window = lower...min(farthest + 1000, length)
         if let local = route.geometry.match(point, in: window, near: progress), local.offset <= allowed {
             return local
         }
@@ -75,8 +78,8 @@ struct NavigationTracker {
 
     private mutating func prompt(speed: Double) -> Event? {
         guard let step = Self.nextStep(in: route, after: progress) else { return nil }
-        if promptedStep != step.start {
-            promptedStep = step.start
+        if promptedStep != step.position {
+            promptedStep = step.position
             lastPrompt = 0
         }
 
@@ -94,13 +97,15 @@ struct NavigationTracker {
         // 直接跳到較近的提示時，較遠的就不再補播。
         guard prompt.rawValue > lastPrompt else { return nil }
         lastPrompt = prompt.rawValue
+        // 抵達時會另外播報。
+        if prompt == .near, step.turn == .arrive { return nil }
         if prompt == .near { return .announce(step.instruction) }
         let spoken = max((distance / 50).rounded() * 50, 50)
         return .announce("\(DistanceText.string(meters: spoken))後，\(step.instruction)")
     }
 
     private static func nextStep(in route: RoutePlan, after progress: Double) -> RouteStep? {
-        route.steps.first { $0.start > max(progress, 1) }
+        route.steps.first { $0.position > max(progress, 1) }
     }
 
     private static func guidance(for route: RoutePlan, progress: Double) -> Guidance {
@@ -110,7 +115,7 @@ struct NavigationTracker {
         return Guidance(
             instruction: step?.instruction ?? "抵達目的地",
             turn: step?.turn ?? .arrive,
-            distanceToManeuver: (step?.start ?? length) - progress,
+            distanceToManeuver: (step?.position ?? length) - progress,
             remainingDistance: remaining,
             // 依剩餘里程比例估算；重新規劃時會換成 MapKit 的新估計。
             remainingTime: length > 0 ? route.travelTime * remaining / length : 0

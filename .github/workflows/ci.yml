@@ -38,3 +38,14 @@ jobs:
             -scheme MiniOrbit \
             -destination "platform=iOS Simulator,id=$device" \
             CODE_SIGNING_ALLOWED=NO
+        env:
+          # TEST_RUNNER_ 開頭的變數會去掉前綴後傳給測試。
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 14
+          if-no-files-found: ignore
