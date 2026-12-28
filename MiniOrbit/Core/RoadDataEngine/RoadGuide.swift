@@ -11,14 +11,11 @@ final class RoadGuide {
     /// 目前路段上下層重疊且無法自動判斷，介面應提供切換鈕。
     private(set) var isStacked = false
     private(set) var level = RoadLevel.automatic
-    /// 到下一個紅綠燈的距離，只在接近時提供。
-    private(set) var signalDistance: Double?
     private(set) var signals: [RoadSignal] = []
     /// 路線上、與目前層級相符的測速照相。
     private(set) var cameras: [RouteCamera] = []
-    /// 接近中的測速照相與距離。
+    /// 已進入語音提醒範圍的測速照相。
     private(set) var nextCamera: RouteCamera?
-    private(set) var cameraDistance: Double?
 
     @ObservationIgnored var isEnabled: () -> Bool = { true }
     @ObservationIgnored var warnsOfCameras: () -> Bool = { true }
@@ -42,7 +39,6 @@ final class RoadGuide {
 
     private static let sectionLength = 10_000.0
     private static let lookahead = 4_000.0
-    private static let signalRange = 500.0
     private static let retryInterval: TimeInterval = 30
     /// 超過速限這麼多並持續一段時間才播報，避免超車或速限剛改變時一直提醒。
     private static let speedTolerance = 10.0
@@ -75,7 +71,6 @@ final class RoadGuide {
         allCameras = []
         cameras = []
         nextCamera = nil
-        cameraDistance = nil
         task = nil
         geometry = nil
         features = [:]
@@ -84,7 +79,6 @@ final class RoadGuide {
         level = .automatic
         limit = nil
         isLimitEstimated = false
-        signalDistance = nil
         loadedUntil = 0
         progress = 0
         retryAfter = .distantPast
@@ -100,9 +94,6 @@ final class RoadGuide {
         let zone = current.zones.last { $0.range.contains(progress) }
         limit = zone?.limit
         isLimitEstimated = zone?.isEstimated ?? false
-        signalDistance = signals.first { $0.position > progress }
-            .map { $0.position - progress }
-            .flatMap { $0 <= Self.signalRange ? $0 : nil }
         updateCameras(current)
         loadIfNeeded()
     }
@@ -140,7 +131,6 @@ final class RoadGuide {
         let next = visible.first { $0.position > progress }
             .flatMap { $0.position - progress <= Self.warningDistance(for: $0.camera) ? $0 : nil }
         if nextCamera != next { nextCamera = next }
-        cameraDistance = next.map { $0.position - progress }
     }
 
     /// 只排除能確定在另一層道路上的測速照相，其餘一律提醒。

@@ -64,6 +64,8 @@ final class SpeedCameraTests: XCTestCase {
             camera(north: 1000, east: 200),
         ], on: route.geometry)
         XCTAssertEqual(found.map { ($0.position / 10).rounded() * 10 }, [500, 1500])
+        // 圖示畫在路線上，而不是路邊。
+        XCTAssertLessThan(found[0].coordinate.distance(to: Fixture.point(north: 500, east: 0)), 1)
     }
 
     func testWarnsOnceWithinRange() async throws {
@@ -73,7 +75,6 @@ final class SpeedCameraTests: XCTestCase {
         guide.update(progress: 900)
         XCTAssertNil(guide.takeCameraAlert())
         guide.update(progress: 1050)
-        XCTAssertEqual(guide.cameraDistance ?? 0, 450, accuracy: 5)
         XCTAssertEqual(guide.takeCameraAlert(), "前方測速照相，速限50")
         XCTAssertNil(guide.takeCameraAlert())
 

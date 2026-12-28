@@ -99,7 +99,13 @@ extension SpeedCamera {
 struct RouteCamera: Equatable {
     /// 路線里程。
     let position: Double
+    /// 路線上的位置；原始座標標在路邊的桿子。
+    let coordinate: CLLocationCoordinate2D
     let camera: SpeedCamera
+
+    static func == (lhs: RouteCamera, rhs: RouteCamera) -> Bool {
+        lhs.position == rhs.position && lhs.camera == rhs.camera
+    }
 }
 
 enum CameraMatcher {
@@ -122,14 +128,15 @@ enum CameraMatcher {
             guard (south - margin...north + margin).contains(camera.latitude),
                   (west - margin...east + margin).contains(camera.longitude),
                   let match = route.match(camera.coordinate, in: 0...route.length, near: 0),
-                  match.offset <= maxOffset else { return nil }
+                  match.offset <= maxOffset,
+                  let coordinate = route.coordinate(at: match.distance) else { return nil }
             if let heading = camera.heading,
                let before = route.coordinate(at: match.distance - 30),
                let after = route.coordinate(at: match.distance + 30) {
                 let turn = (before.bearing(to: after) - heading + 540).truncatingRemainder(dividingBy: 360) - 180
                 guard abs(turn) <= (camera.isTrunkRoad ? maxTrunkAngle : maxAngle) else { return nil }
             }
-            return RouteCamera(position: match.distance, camera: camera)
+            return RouteCamera(position: match.distance, coordinate: coordinate, camera: camera)
         }
         .sorted { $0.position < $1.position }
     }

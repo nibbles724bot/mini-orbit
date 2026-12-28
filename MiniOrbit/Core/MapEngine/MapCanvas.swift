@@ -276,7 +276,7 @@ struct MapCanvas: UIViewRepresentable {
             guard cameras != appliedCameras else { return }
             appliedCameras = cameras
             view.removeAnnotations(view.annotations.filter { $0 is CameraAnnotation })
-            view.addAnnotations(cameras.map { CameraAnnotation(coordinate: $0.camera.coordinate) })
+            view.addAnnotations(cameras.map { CameraAnnotation(coordinate: $0.coordinate) })
         }
 
         func apply(vehicle location: CLLocation?, to view: MKMapView) {
@@ -432,7 +432,7 @@ struct MapCanvas: UIViewRepresentable {
             if annotation is CameraAnnotation {
                 let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
                 view.image = CameraSymbol.image
-                view.displayPriority = .defaultHigh
+                view.displayPriority = .required
                 view.isEnabled = false
                 return view
             }

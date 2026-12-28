@@ -201,7 +201,7 @@ final class RoadDataTests: XCTestCase {
         XCTAssertTrue(guide.isLimitEstimated)
     }
 
-    func testGuideReportsLimitAndUpcomingSignal() async throws {
+    func testGuideReportsLimitAndSignals() async throws {
         let network = RoadNetwork(
             ways: [way([(0, 0), (1200, 0), (2000, 0)], limit: 50, nodes: [1, 2, 3])],
             signals: [2: Fixture.point(north: 1200, east: 0)]
@@ -212,9 +212,7 @@ final class RoadDataTests: XCTestCase {
         for _ in 0..<300 where guide.signals.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         guide.update(progress: 1000)
         XCTAssertEqual(guide.limit, 50)
-        XCTAssertEqual(guide.signalDistance ?? 0, 200, accuracy: 3)
-        guide.update(progress: 1300)
-        XCTAssertNil(guide.signalDistance)
+        XCTAssertEqual(guide.signals.first?.position ?? 0, 1200, accuracy: 3)
         XCTAssertEqual(provider.requests, 1)
         guide.stop()
         XCTAssertNil(guide.limit)
