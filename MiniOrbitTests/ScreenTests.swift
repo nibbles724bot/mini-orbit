@@ -43,7 +43,6 @@ final class ScreenTests: XCTestCase {
         try await Task.sleep(for: .seconds(5))
         XCTAssertEqual(navigation.phase, .navigating)
         XCTAssertEqual(mapView.overlays.count, 2)
-        XCTAssertFalse(mapView.showsBuildings)
         XCTAssertFalse(mapView.showsUserLocation)
         XCTAssertEqual(map.tracking, .heading)
         XCTAssertEqual(map.dimension, .tilted)
@@ -73,7 +72,6 @@ final class ScreenTests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
         XCTAssertTrue(mapView.showsUserLocation)
         XCTAssertTrue(mapView.overlays.isEmpty)
-        XCTAssertTrue(mapView.showsBuildings)
     }
 
     /// 讓截圖包含速限、紅綠燈與測速照相。

@@ -219,6 +219,8 @@ final class NavigationTrackerTests: XCTestCase {
         XCTAssertEqual(DrivingZoom.scale(speed: 10, distanceToTurn: nil), 1)
         XCTAssertGreaterThan(DrivingZoom.scale(speed: 30, distanceToTurn: nil), 1.8)
         XCTAssertEqual(DrivingZoom.scale(speed: 30, distanceToTurn: 100), 1)
+        XCTAssertEqual(DrivingZoom.pitch(distanceToTurn: nil), 45)
+        XCTAssertEqual(DrivingZoom.pitch(distanceToTurn: 100), 25)
     }
 
     func testOffRouteNeedsConsecutiveFixes() {

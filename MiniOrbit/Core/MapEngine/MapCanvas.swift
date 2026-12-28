@@ -198,21 +198,15 @@ struct MapCanvas: UIViewRepresentable {
         }
 
         func apply(detail: MapDetail, showsTraffic: Bool, isDriving: Bool, to view: MKMapView) {
-            defer { hideBuildings(while: isDriving, on: view) }
             guard detail != self.detail || showsTraffic != self.showsTraffic || isDriving != self.isDriving else { return }
             self.isDriving = isDriving
             self.detail = detail
             self.showsTraffic = showsTraffic
-            let configuration = MKStandardMapConfiguration(elevationStyle: detail == .full && !isDriving ? .realistic : .flat)
+            let configuration = MKStandardMapConfiguration(elevationStyle: detail == .full ? .realistic : .flat)
             configuration.showsTraffic = showsTraffic && detail != .minimal
             // 行駛時只留加油站與充電站，其他店家會干擾看路。
             if isDriving { configuration.pointOfInterestFilter = MKPointOfInterestFilter(including: [.gasStation, .evCharger]) }
             view.preferredConfiguration = configuration
-        }
-
-        /// 大樓會把前方路線與匝道遮住，行駛時不畫。MapKit 有時會自行改回，因此每次更新都確認。
-        private func hideBuildings(while isDriving: Bool, on view: MKMapView) {
-            if view.showsBuildings == isDriving { view.showsBuildings = !isDriving }
         }
 
         func apply(places: [Place], to view: MKMapView) {
@@ -382,13 +376,14 @@ struct MapCanvas: UIViewRepresentable {
         }
 
         private func vehicleCamera(_ vehicle: VehicleAnnotation) -> MKMapCamera {
-            MKMapCamera(
+            let distanceToTurn = arrowCoordinate.map { vehicle.coordinate.distance(to: $0) }
+            return MKMapCamera(
                 lookingAtCenter: vehicle.coordinate,
                 fromDistance: (appliedDimension == .tilted ? 700 : 1200) * followScale * DrivingZoom.scale(
                     speed: vehicle.location.speed,
-                    distanceToTurn: arrowCoordinate.map { vehicle.coordinate.distance(to: $0) }
+                    distanceToTurn: distanceToTurn
                 ),
-                pitch: appliedDimension.pitch,
+                pitch: appliedDimension == .tilted ? DrivingZoom.pitch(distanceToTurn: distanceToTurn) : 0,
                 heading: appliedTracking == .heading ? vehicle.course : 0
             )
         }
@@ -564,8 +559,17 @@ enum DrivingZoom {
     static func scale(speed: Double, distanceToTurn: Double?) -> Double {
         // 時速約 45 公里起開始拉遠，約 110 公里時最遠。
         let extra = min(max((speed - 12.5) / 18, 0), 1) * 0.9
-        let ease = distanceToTurn.map { min(max(($0 - 150) / 350, 0), 1) } ?? 1
-        return 1 + extra * ease
+        return 1 + extra * ease(distanceToTurn)
+    }
+
+    /// 傾斜越大，大樓越會擋住路線，而 MapKit 無法隱藏大樓；接近轉彎時改為近乎俯視。
+    static func pitch(distanceToTurn: Double?) -> Double {
+        25 + 20 * ease(distanceToTurn)
+    }
+
+    /// 500 公尺外為 1，到 150 公尺內漸變為 0。
+    private static func ease(_ distance: Double?) -> Double {
+        distance.map { min(max(($0 - 150) / 350, 0), 1) } ?? 1
     }
 }
 

@@ -81,12 +81,6 @@ final class InterchangeTests: XCTestCase {
         log(name, "紅綠燈 \(road.signals.map { Int($0.position) })")
         log(name, "測速 \(road.cameras.map { "\(Int($0.position)) \($0.camera.limit ?? 0) \($0.camera.address)" })")
 
-        for step in plan.steps {
-            let lanes = road.laneHint(at: step.position, for: step.turn).map { hint in
-                hint.lanes.map { ($0.isRecommended ? "*" : "") + $0.direction }.joined(separator: "|")
-            }
-            if let lanes { log(name, "車道 \(Int(step.position)) \(lanes)") }
-        }
         for fork in road.forks { log(name, "叉路 \(Int(fork.position)) \(fork.side) \(fork.destination ?? "")") }
         // 上下交流道至少會經過一個叉路。
         if name != "穿越" { XCTAssertFalse(road.forks.isEmpty, name) }
@@ -99,7 +93,9 @@ final class InterchangeTests: XCTestCase {
             publish(distance, Double(index) + 2)
             XCTAssertEqual(session.phase, .navigating, "\(name) \(Int(distance))")
             if let limit = road.limit { limits.append(limit) }
-            let state = "速限 \(road.limit.map(String.init) ?? "無")\(road.isLimitEstimated ? " 推定" : "")\(road.isStacked ? " 分不清上下層" : "")"
+            let lanes = session.laneHint?.lanes.map { $0.isRecommended ? "●" : "○" }.joined()
+            let signal = session.signalNumber.map { " 第 \($0) 個紅綠燈" } ?? ""
+            let state = "速限 \(road.limit.map(String.init) ?? "無")\(road.isLimitEstimated ? " 推定" : "")\(road.isStacked ? " 分不清上下層" : "")\(lanes.map { " 車道 \($0)" } ?? "")\(signal)"
             if state != shown {
                 shown = state
                 log(name, "\(Int(distance)) \(state)")
