@@ -23,7 +23,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build and test
         run: |
@@ -42,7 +42,7 @@ jobs:
           # TEST_RUNNER_ 開頭的變數會去掉前綴後傳給測試。
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots
