@@ -72,8 +72,7 @@ final class NavigationTrackerTests: XCTestCase {
             Fixture.point(north: 0, east: -20),
         ])
         XCTAssertEqual(Turn(geometry: divided, at: 500), .uTurn)
-        let route = Fixture.route()
-        XCTAssertEqual(Turn(geometry: route.geometry, at: 2000, instruction: "在忠孝路迴轉"), .uTurn)
+        XCTAssertEqual(Turn(geometry: Fixture.route().geometry, at: 2000, instruction: "在忠孝路迴轉"), .uTurn)
     }
 
     func testProgressAndRemainingTime() {
