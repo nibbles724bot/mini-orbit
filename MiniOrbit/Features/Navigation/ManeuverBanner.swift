@@ -14,6 +14,8 @@ struct ManeuverBanner: View {
 
     private var content: some View {
         let text = InstructionText(guidance.instruction)
+        // 只有「右轉」這類短句時同樣放大。
+        let isShort = text.headline != nil || text.action.count <= 8
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 16) {
                 TurnIcon(turn: guidance.turn, size: 44)
@@ -30,8 +32,8 @@ struct ManeuverBanner: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     Text(text.headline ?? text.action)
-                        .font(text.headline == nil ? .headline : .title2.bold())
-                        .lineLimit(text.headline == nil ? 3 : 2)
+                        .font(isShort ? .title2.bold() : .headline)
+                        .lineLimit(isShort ? 2 : 3)
                         .minimumScaleFactor(0.7)
                     if let detail = text.detail {
                         Text(detail)

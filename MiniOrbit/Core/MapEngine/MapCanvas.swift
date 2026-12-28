@@ -198,17 +198,21 @@ struct MapCanvas: UIViewRepresentable {
         }
 
         func apply(detail: MapDetail, showsTraffic: Bool, isDriving: Bool, to view: MKMapView) {
+            defer { hideBuildings(while: isDriving, on: view) }
             guard detail != self.detail || showsTraffic != self.showsTraffic || isDriving != self.isDriving else { return }
             self.isDriving = isDriving
             self.detail = detail
             self.showsTraffic = showsTraffic
-            let configuration = MKStandardMapConfiguration(elevationStyle: detail == .full ? .realistic : .flat)
+            let configuration = MKStandardMapConfiguration(elevationStyle: detail == .full && !isDriving ? .realistic : .flat)
             configuration.showsTraffic = showsTraffic && detail != .minimal
             // 行駛時只留加油站與充電站，其他店家會干擾看路。
             if isDriving { configuration.pointOfInterestFilter = MKPointOfInterestFilter(including: [.gasStation, .evCharger]) }
             view.preferredConfiguration = configuration
-            // 大樓會把前方路線與匝道遮住，行駛時不畫。
-            view.showsBuildings = !isDriving
+        }
+
+        /// 大樓會把前方路線與匝道遮住，行駛時不畫。MapKit 有時會自行改回，因此每次更新都確認。
+        private func hideBuildings(while isDriving: Bool, on view: MKMapView) {
+            if view.showsBuildings == isDriving { view.showsBuildings = !isDriving }
         }
 
         func apply(places: [Place], to view: MKMapView) {
