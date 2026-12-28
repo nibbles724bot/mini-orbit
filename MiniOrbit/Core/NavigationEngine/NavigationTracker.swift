@@ -5,6 +5,8 @@ struct Guidance: Equatable {
     var stepIndex: Int?
     var instruction: String
     var turn: Turn
+    /// 緊接在後的轉彎；距離夠遠時為 nil。
+    var followUp: RouteStep?
     var distanceToManeuver: Double
     var remainingDistance: Double
     var remainingTime: TimeInterval
@@ -24,6 +26,8 @@ struct NavigationTracker {
     /// 起點常在停車場或路外，還沒上路前給較大的容許範圍。
     static let joiningDistance = 150.0
     private static let unusableAccuracy = 100.0
+    /// 兩個轉彎相距在此範圍內時一起提示，駕駛才來得及選車道。
+    private static let followUpDistance = 150.0
     private static let highwaySpeed = 16.0
 
     private enum Prompt: Int { case far = 1, middle, near }
@@ -102,7 +106,10 @@ struct NavigationTracker {
         lastPrompt = prompt.rawValue
         // 抵達時會另外播報。
         if prompt == .near, step.turn == .arrive { return nil }
-        if prompt == .near { return .announce(step.instruction) }
+        if prompt == .near {
+            guard let next = guidance.followUp else { return .announce(step.instruction) }
+            return .announce("\(step.instruction)，然後\(next.instruction)")
+        }
         let spoken = max((distance / 50).rounded() * 50, 50)
         return .announce("\(DistanceText.string(meters: spoken))後，\(step.instruction)")
     }
@@ -115,10 +122,14 @@ struct NavigationTracker {
         let length = route.geometry.length
         let remaining = max(length - progress, 0)
         let step = nextStep(in: route, after: progress)
+        let index = step.flatMap { route.steps.firstIndex(of: $0) }
+        let next = index.flatMap { $0 + 1 < route.steps.count ? route.steps[$0 + 1] : nil }
+        let followUp = next.flatMap { $0.position - (step?.position ?? 0) <= followUpDistance ? $0 : nil }
         return Guidance(
-            stepIndex: step.flatMap { route.steps.firstIndex(of: $0) },
+            stepIndex: index,
             instruction: step?.instruction ?? "抵達目的地",
             turn: step?.turn ?? .arrive,
+            followUp: followUp,
             distanceToManeuver: (step?.position ?? length) - progress,
             remainingDistance: remaining,
             // 依剩餘里程比例估算；重新規劃時會換成 MapKit 的新估計。

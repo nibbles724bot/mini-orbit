@@ -6,7 +6,15 @@ protocol RouteProviding {
     func routes(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) async throws -> [RoutePlan]
 }
 
+struct RouteOptions {
+    var avoidsTolls = false
+    var avoidsHighways = false
+}
+
 struct RoutingEngine: RouteProviding {
+    /// 每次規劃時讀取，設定改變後重新規劃就會生效。
+    var options: @MainActor () -> RouteOptions = { RouteOptions() }
+
     func routes(
         from origin: CLLocationCoordinate2D,
         to destination: CLLocationCoordinate2D
@@ -16,6 +24,9 @@ struct RoutingEngine: RouteProviding {
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
         request.transportType = .automobile
         request.requestsAlternateRoutes = true
+        let options = options()
+        request.tollPreference = options.avoidsTolls ? .avoid : .any
+        request.highwayPreference = options.avoidsHighways ? .avoid : .any
         return try await MKDirections(request: request).calculate().routes.map(RoutePlan.init(route:))
     }
 }

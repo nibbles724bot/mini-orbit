@@ -33,11 +33,16 @@ final class PersonalizationTests: XCTestCase {
         let settings = AppSettings(defaults: defaults)
         XCTAssertEqual(settings.tripFields, [.arrival, .time, .distance])
         settings.theme = .sport
+        settings.avoidsTolls = true
+        settings.isMuted = true
         settings.setField(.speed, visible: true)
         settings.setField(.arrival, visible: false)
 
         let reloaded = AppSettings(defaults: defaults)
         XCTAssertEqual(reloaded.theme, .sport)
+        XCTAssertTrue(reloaded.avoidsTolls)
+        XCTAssertFalse(reloaded.avoidsHighways)
+        XCTAssertTrue(reloaded.isMuted)
         XCTAssertEqual(reloaded.tripFields, [.time, .distance, .speed])
         TripField.allCases.forEach { reloaded.setField($0, visible: false) }
         XCTAssertEqual(reloaded.tripFields.count, 1)

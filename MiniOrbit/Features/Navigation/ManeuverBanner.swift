@@ -22,6 +22,12 @@ struct ManeuverBanner: View {
                 Text(guidance.instruction)
                     .font(.headline)
                     .lineLimit(2)
+                if let next = guidance.followUp {
+                    Label("然後\(next.instruction)", systemImage: next.turn.symbol)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .opacity(0.85)
+                }
             }
             Spacer(minLength: 0)
         }

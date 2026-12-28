@@ -9,6 +9,15 @@ final class AppServices {
 
     private init() {
         location = LocationEngine()
-        navigation = NavigationSession(location: location, router: RoutingEngine(), voice: VoiceGuide())
+        let settings = AppSettings.shared
+        navigation = NavigationSession(
+            location: location,
+            router: RoutingEngine {
+                RouteOptions(avoidsTolls: settings.avoidsTolls, avoidsHighways: settings.avoidsHighways)
+            },
+            voice: VoiceGuide()
+        )
+        navigation.isMuted = settings.isMuted
+        navigation.onMuteChange = { settings.isMuted = $0 }
     }
 }

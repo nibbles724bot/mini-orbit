@@ -151,6 +151,20 @@ final class NavigationTrackerTests: XCTestCase {
         XCTAssertEqual(spoken, ["300 公尺後，抵達"])
     }
 
+    func testCloseTurnsAreAnnouncedTogether() {
+        let geometry = Fixture.route().geometry
+        let route = RoutePlan(name: "", travelTime: 300, hasTolls: false, geometry: geometry, steps: [
+            RouteStep(instruction: "右轉", position: 2000, turn: .right),
+            RouteStep(instruction: "左轉", position: 2100, turn: .left),
+            RouteStep(instruction: "抵達", position: geometry.length, turn: .arrive),
+        ])
+        var tracker = NavigationTracker(route: route)
+        XCTAssertEqual(tracker.update(Fixture.fix(north: 1980, east: 0)), .announce("右轉，然後左轉"))
+        XCTAssertEqual(tracker.guidance.followUp?.turn, .left)
+        _ = tracker.update(Fixture.fix(north: 2000, east: 50))
+        XCTAssertNil(tracker.guidance.followUp)
+    }
+
     func testLongRouteMatchesInsideWindow() {
         let geometry = RouteGeometry(coordinates: (0...20_000).map { Fixture.point(north: Double($0) * 10, east: 0) })
         let match = geometry.match(Fixture.point(north: 150_004, east: 3), in: 149_950...151_000, near: 150_000)

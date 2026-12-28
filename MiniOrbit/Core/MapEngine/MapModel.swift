@@ -47,6 +47,11 @@ final class MapModel {
         fit(newPlaces.map(\.coordinate))
     }
 
+    func select(_ place: Place) {
+        fit([place.coordinate])
+        selection = place
+    }
+
     func fit(_ coordinates: [CLLocationCoordinate2D]) {
         guard !coordinates.isEmpty else { return }
         tracking = .none

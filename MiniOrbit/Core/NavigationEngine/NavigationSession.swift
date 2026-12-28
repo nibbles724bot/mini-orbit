@@ -22,8 +22,12 @@ final class NavigationSession {
     /// 地圖上的車輛位置。在路線上時貼齊路線，避免 GPS 漂移造成抖動。
     private(set) var vehicle: CLLocation?
     var isMuted = false {
-        didSet { if isMuted { voice.stop() } }
+        didSet {
+            if isMuted { voice.stop() }
+            onMuteChange?(isMuted)
+        }
     }
+    @ObservationIgnored var onMuteChange: ((Bool) -> Void)?
 
     @ObservationIgnored let simulator: DriveSimulator
     @ObservationIgnored private let location: LocationEngine

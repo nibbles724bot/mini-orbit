@@ -23,6 +23,15 @@ final class AppSettings {
     var theme: ThemeStyle {
         didSet { defaults.set(theme.rawValue, forKey: Key.theme) }
     }
+    var avoidsTolls: Bool {
+        didSet { defaults.set(avoidsTolls, forKey: Key.avoidsTolls) }
+    }
+    var avoidsHighways: Bool {
+        didSet { defaults.set(avoidsHighways, forKey: Key.avoidsHighways) }
+    }
+    var isMuted: Bool {
+        didSet { defaults.set(isMuted, forKey: Key.isMuted) }
+    }
     /// 圓形螢幕：把車機地圖的重要內容收進圓形可見範圍。
     var usesRoundCarDisplay: Bool {
         didSet { defaults.set(usesRoundCarDisplay, forKey: Key.roundDisplay) }
@@ -39,6 +48,9 @@ final class AppSettings {
 
     private enum Key {
         static let theme = "theme"
+        static let avoidsTolls = "avoidsTolls"
+        static let avoidsHighways = "avoidsHighways"
+        static let isMuted = "isMuted"
         static let roundDisplay = "roundCarDisplay"
         static let carDisplay = "carDisplay"
         static let tripFields = "tripFields"
@@ -47,6 +59,9 @@ final class AppSettings {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         theme = defaults.string(forKey: Key.theme).flatMap(ThemeStyle.init) ?? .standard
+        avoidsTolls = defaults.bool(forKey: Key.avoidsTolls)
+        avoidsHighways = defaults.bool(forKey: Key.avoidsHighways)
+        isMuted = defaults.bool(forKey: Key.isMuted)
         usesRoundCarDisplay = defaults.bool(forKey: Key.roundDisplay)
         carDisplay = defaults.string(forKey: Key.carDisplay)
         let saved = defaults.stringArray(forKey: Key.tripFields)?.compactMap(TripField.init) ?? []

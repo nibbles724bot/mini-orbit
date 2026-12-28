@@ -129,14 +129,12 @@ final class CarPlayNavigationManager {
             time: speed > 0 ? guidance.distanceToManeuver / speed : 0
         )
         if maneuver == nil || stepIndex != guidance.stepIndex {
-            let next = CPManeuver()
-            next.instructionVariants = [guidance.instruction]
-            next.symbolImage = UIImage(systemName: guidance.turn.symbol)?
-                .withTintColor(.white, renderingMode: .alwaysOriginal)
+            let next = Self.makeManeuver(guidance.instruction, turn: guidance.turn)
             next.initialTravelEstimates = toManeuver
             maneuver = next
             stepIndex = guidance.stepIndex
-            session?.upcomingManeuvers = [next]
+            let followUp = guidance.followUp.map { Self.makeManeuver($0.instruction, turn: $0.turn) }
+            session?.upcomingManeuvers = [next] + [followUp].compactMap { $0 }
         }
         if let maneuver { session?.updateEstimates(toManeuver, for: maneuver) }
         if let trip {
@@ -177,6 +175,14 @@ final class CarPlayNavigationManager {
             ),
             animated: true
         )
+    }
+
+    private static func makeManeuver(_ instruction: String, turn: Turn) -> CPManeuver {
+        let maneuver = CPManeuver()
+        maneuver.instructionVariants = [instruction]
+        maneuver.symbolImage = UIImage(systemName: turn.symbol)?
+            .withTintColor(.white, renderingMode: .alwaysOriginal)
+        return maneuver
     }
 
     private static func estimates(distance: Double, time: TimeInterval) -> CPTravelEstimates {

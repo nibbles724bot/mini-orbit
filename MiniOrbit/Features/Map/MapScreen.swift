@@ -33,8 +33,8 @@ struct MapScreen: View {
                 theme: AppSettings.shared.theme,
                 dimension: map.dimension,
                 tracking: map.tracking,
-                places: map.places,
-                selection: map.selection,
+                places: navigation.destination.map { [$0] } ?? map.places,
+                selection: navigation.phase == .idle ? map.selection : nil,
                 focus: map.focus,
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
@@ -62,20 +62,21 @@ struct MapScreen: View {
         }
         .onAppear {
             if location.access == .undecided { location.requestAccess() }
+            // 可能先由 CarPlay 啟動，手機畫面出現時已經定位或正在導航。
+            if isDriving {
+                drivingChanged(to: true)
+            } else if navigation.phase == .idle {
+                if location.current != nil, map.places.isEmpty { map.tracking = .follow }
+            } else {
+                phaseChanged(to: navigation.phase)
+            }
         }
         .onChange(of: location.current != nil) { _, hasLocation in
             // 首次定位成功時移到目前位置，但不打斷正在看搜尋結果或路線的人。
             if hasLocation, map.places.isEmpty, navigation.phase == .idle { map.tracking = .follow }
         }
         .onChange(of: navigation.phase) { _, phase in phaseChanged(to: phase) }
-        .onChange(of: isDriving) { _, driving in
-            UIApplication.shared.isIdleTimerDisabled = driving
-            if driving {
-                map.beginDriving()
-            } else {
-                map.endDriving(hasLocation: location.current != nil)
-            }
-        }
+        .onChange(of: isDriving) { _, driving in drivingChanged(to: driving) }
         .sheet(isPresented: $showsSettings) {
             SettingsScreen(settings: .shared, favorites: favorites, appearance: $appearance)
                 .preferredColorScheme(appearance.colorScheme)
@@ -125,6 +126,17 @@ struct MapScreen: View {
                 close: { map.selection = nil }
             )
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if map.places.count > 1 {
+            ResultsPanel(places: map.places, origin: location.current) { map.select($0) }
+        }
+    }
+
+    private func drivingChanged(to driving: Bool) {
+        UIApplication.shared.isIdleTimerDisabled = driving
+        if driving {
+            map.beginDriving()
+        } else {
+            map.endDriving(hasLocation: location.current != nil)
         }
     }
 

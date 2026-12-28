@@ -20,6 +20,10 @@ struct SettingsScreen: View {
                         ForEach(ThemeStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                 }
+                Section("路線") {
+                    Toggle("避開收費路段", isOn: $settings.avoidsTolls)
+                    Toggle("避開高速公路", isOn: $settings.avoidsHighways)
+                }
                 Section("行駛資訊") {
                     ForEach(TripField.allCases, id: \.self) { field in
                         Toggle(field.title, isOn: Binding(
