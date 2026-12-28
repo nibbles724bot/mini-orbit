@@ -24,6 +24,15 @@ struct SettingsScreen: View {
                     Toggle("避開收費路段", isOn: $settings.avoidsTolls)
                     Toggle("避開高速公路", isOn: $settings.avoidsHighways)
                 }
+                Section {
+                    Toggle("速限與紅綠燈", isOn: $settings.showsRoadData)
+                    Link("資料來源：© OpenStreetMap 貢獻者", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+                        .font(.footnote)
+                } header: {
+                    Text("道路資料")
+                } footer: {
+                    Text("導航時會將路線座標傳送到 Overpass 公開伺服器查詢，下次導航生效。資料可能缺漏或過時，請以現場標誌與燈號為準。")
+                }
                 Section("行駛資訊") {
                     ForEach(TripField.allCases, id: \.self) { field in
                         Toggle(field.title, isOn: Binding(

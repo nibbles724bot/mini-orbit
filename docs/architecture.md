@@ -7,6 +7,7 @@ MiniOrbit/
 │   ├── MapEngine/       地圖狀態、視角控制、MKMapView 包裝
 │   ├── LocationEngine/  定位權限與即時位置
 │   ├── RoutingEngine/   MapKit 路線、路線幾何與轉彎判斷
+│   ├── RoadDataEngine/  OpenStreetMap 的速限與紅綠燈
 │   └── NavigationEngine/ 進度追蹤、導航流程、語音
 ├── Features/
 │   ├── Map/             主畫面、控制鈕、地點卡片
@@ -48,3 +49,12 @@ MiniOrbit/
 ## 儲存的資料
 
 設定、常用地點與最愛路線都存在手機的 `UserDefaults`。最愛路線會保存完整路徑：在路線 150 公尺內就照原路導航，否則改為規劃到同一個目的地。
+
+## 速限與紅綠燈
+
+MapKit 不提供這兩項資料，因此向 Overpass API 查詢 OpenStreetMap（ODbL 授權，須標示來源）。
+
+- 路線每 10 公里查一段，查詢失敗 30 秒後重試，不影響導航。
+- `RoadMatcher` 依距離與行進方向比對道路。高架與平面道路重疊而分不清時，不顯示速限，也不採用紅綠燈。
+- 只有紅綠燈位置，沒有即時燈號。
+- Overpass 公開伺服器有用量限制，適合個人使用；正式上架前應改用自架伺服器或商業資料。

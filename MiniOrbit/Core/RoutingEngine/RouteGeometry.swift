@@ -41,6 +41,12 @@ struct RouteGeometry {
         return coordinates[end - 1].interpolated(to: coordinates[end], fraction: fraction)
     }
 
+    func coordinates(between start: Double, and end: Double) -> [CLLocationCoordinate2D] {
+        let first = cumulative.firstIndex(above: start)
+        let last = cumulative.firstIndex(above: end.nextDown)
+        return first < last ? Array(coordinates[first..<last]) : []
+    }
+
     /// 找出里程落在 `range` 內、最接近 `point` 的位置。
     /// `progress` 讓重疊路段（例如原路折返）優先選擇接近目前里程的一段。
     func match(

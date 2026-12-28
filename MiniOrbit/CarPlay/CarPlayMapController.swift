@@ -30,7 +30,7 @@ final class CarPlayMapController: NSObject {
         self.favorites = favorites
         manager = CarPlayNavigationManager(template: template, navigation: navigation)
         mapViewController = UIHostingController(
-            rootView: CarPlayMapView(map: map, navigation: navigation)
+            rootView: CarPlayMapView(map: map, navigation: navigation, location: location)
         )
         super.init()
         template.mapDelegate = self

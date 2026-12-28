@@ -30,6 +30,7 @@ final class NavigationSession {
     @ObservationIgnored var onMuteChange: ((Bool) -> Void)?
 
     @ObservationIgnored let simulator: DriveSimulator
+    @ObservationIgnored let road: RoadGuide
     @ObservationIgnored private let location: LocationEngine
     @ObservationIgnored private let router: RouteProviding
     @ObservationIgnored private let voice: SpeechOutput
@@ -52,9 +53,11 @@ final class NavigationSession {
         location: LocationEngine,
         router: RouteProviding,
         voice: SpeechOutput,
+        road: RoadGuide? = nil,
         rerouteTimeout: TimeInterval = 20
     ) {
         self.rerouteTimeout = rerouteTimeout
+        self.road = road ?? RoadGuide(provider: nil)
         self.location = location
         self.router = router
         self.voice = voice
@@ -176,10 +179,12 @@ final class NavigationSession {
         let tracker = NavigationTracker(route: route)
         self.tracker = tracker
         guidance = tracker.guidance
+        road.follow(route)
     }
 
     private func endDrive() {
         tracker = nil
+        road.stop()
         simulator.stop()
         location.setNavigating(false)
     }
@@ -193,6 +198,7 @@ final class NavigationSession {
         let event = tracker?.update(update)
         guidance = tracker?.guidance
         vehicle = snapped(update)
+        if let tracker, tracker.isOnRoute { road.update(progress: tracker.progress) }
         if tracker?.isOnRoute == true, failedReroutes > 0 {
             // 自行開回原路線，不必再重新規劃。
             failedReroutes = 0

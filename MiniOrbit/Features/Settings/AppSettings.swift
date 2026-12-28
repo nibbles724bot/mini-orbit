@@ -23,6 +23,10 @@ final class AppSettings {
     var theme: ThemeStyle {
         didSet { defaults.set(theme.rawValue, forKey: Key.theme) }
     }
+    /// 開啟時會把路線座標送到 OpenStreetMap 的查詢伺服器。
+    var showsRoadData: Bool {
+        didSet { defaults.set(showsRoadData, forKey: Key.showsRoadData) }
+    }
     var avoidsTolls: Bool {
         didSet { defaults.set(avoidsTolls, forKey: Key.avoidsTolls) }
     }
@@ -48,6 +52,7 @@ final class AppSettings {
 
     private enum Key {
         static let theme = "theme"
+        static let showsRoadData = "showsRoadData"
         static let avoidsTolls = "avoidsTolls"
         static let avoidsHighways = "avoidsHighways"
         static let isMuted = "isMuted"
@@ -59,6 +64,7 @@ final class AppSettings {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         theme = defaults.string(forKey: Key.theme).flatMap(ThemeStyle.init) ?? .standard
+        showsRoadData = defaults.object(forKey: Key.showsRoadData) as? Bool ?? true
         avoidsTolls = defaults.bool(forKey: Key.avoidsTolls)
         avoidsHighways = defaults.bool(forKey: Key.avoidsHighways)
         isMuted = defaults.bool(forKey: Key.isMuted)

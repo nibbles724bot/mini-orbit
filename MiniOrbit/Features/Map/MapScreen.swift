@@ -39,6 +39,7 @@ struct MapScreen: View {
                 focus: map.focus,
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
+                signals: navigation.road.signals,
                 vehicle: isDriving ? navigation.vehicle : nil
             )
             .ignoresSafeArea()
@@ -53,6 +54,7 @@ struct MapScreen: View {
                             bottomPanel
                         }
                         .frame(maxWidth: 400)
+                        roadInfo
                         Spacer(minLength: 0)
                         controls
                     }
@@ -60,7 +62,8 @@ struct MapScreen: View {
                     VStack(spacing: 12) {
                         topPanel.frame(maxWidth: Self.panelWidth)
                         Spacer(minLength: 0)
-                        HStack {
+                        HStack(alignment: .bottom) {
+                            roadInfo
                             Spacer()
                             controls
                         }
@@ -108,6 +111,13 @@ struct MapScreen: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("請在「設定」中允許 Mini Orbit 使用你的位置。")
+        }
+    }
+
+    @ViewBuilder
+    private var roadInfo: some View {
+        if navigation.isActive {
+            RoadInfoView(road: navigation.road, speed: location.current?.speed)
         }
     }
 

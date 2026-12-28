@@ -10,12 +10,15 @@ final class AppServices {
     private init() {
         location = LocationEngine()
         let settings = AppSettings.shared
+        let road = RoadGuide(provider: OverpassClient())
+        road.isEnabled = { settings.showsRoadData }
         navigation = NavigationSession(
             location: location,
             router: RoutingEngine {
                 RouteOptions(avoidsTolls: settings.avoidsTolls, avoidsHighways: settings.avoidsHighways)
             },
-            voice: VoiceGuide()
+            voice: VoiceGuide(),
+            road: road
         )
         navigation.isMuted = settings.isMuted
         navigation.onMuteChange = { settings.isMuted = $0 }

@@ -1,0 +1,51 @@
+import SwiftUI
+
+/// 速限、目前時速與前方紅綠燈。手機與車機共用。
+struct RoadInfoView: View {
+    let road: RoadGuide
+    /// 公尺／秒。
+    let speed: Double?
+
+    private var isSpeeding: Bool {
+        guard let limit = road.limit, let speed, speed >= 0 else { return false }
+        return speed * 3.6 > Double(limit) + 1
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let distance = road.signalDistance {
+                HStack(spacing: 6) {
+                    Image(uiImage: SignalSymbol.image)
+                    Text(DistanceText.string(meters: distance))
+                        .font(.subheadline.bold().monospacedDigit())
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Theme.panel, in: Capsule())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("前方紅綠燈 \(DistanceText.string(meters: distance))")
+            }
+            if let limit = road.limit {
+                HStack(spacing: 8) {
+                    Text("\(limit)")
+                        .font(.system(size: 22, weight: .heavy))
+                        .foregroundStyle(.black)
+                        .frame(width: 54, height: 54)
+                        .background(.white, in: Circle())
+                        .overlay(Circle().strokeBorder(.red, lineWidth: 6))
+                    if let speed, speed >= 0 {
+                        Text("\(Int((speed * 3.6).rounded()))")
+                            .font(.title2.bold().monospacedDigit())
+                            .foregroundStyle(isSpeeding ? .white : .primary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(isSpeeding ? Color.red : Theme.panel, in: Capsule())
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("速限 \(limit)，目前 \(SpeedText.string(metersPerSecond: speed))\(isSpeeding ? "，已超速" : "")")
+            }
+        }
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+    }
+}

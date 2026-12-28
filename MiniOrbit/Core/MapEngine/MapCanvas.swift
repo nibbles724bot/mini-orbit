@@ -62,6 +62,7 @@ struct MapCanvas: UIViewRepresentable {
     let focus: MapModel.FocusRequest?
     let routes: [RoutePlan]
     let selectedRouteID: RoutePlan.ID?
+    let signals: [RoadSignal]
     /// 導航中的車輛位置；nil 時顯示系統的使用者位置。
     let vehicle: CLLocation?
 
@@ -100,6 +101,7 @@ struct MapCanvas: UIViewRepresentable {
         coordinator.apply(theme: theme, to: view)
         coordinator.apply(places: places, to: view)
         coordinator.apply(routes: routes, selected: selectedRouteID, to: view)
+        coordinator.apply(signals: signals, to: view)
         coordinator.apply(vehicle: vehicle, to: view)
         coordinator.apply(tracking: tracking, to: view)
         coordinator.apply(dimension: dimension, to: view)
@@ -122,6 +124,7 @@ struct MapCanvas: UIViewRepresentable {
         private var appliedFocus: UUID?
         /// 改變傾斜角會讓 MapKit 中止跟隨，動畫結束後再恢復。
         private var trackingToRestore: MapTracking?
+        private var appliedSignals: [RoadSignal] = []
         private var appliedRoutes: [RoutePlan.ID] = []
         private var appliedRouteID: RoutePlan.ID?
         private var vehicle: VehicleAnnotation?
@@ -241,6 +244,13 @@ struct MapCanvas: UIViewRepresentable {
                 line.isSelected = route.id == selected
                 view.addOverlay(line, level: .aboveRoads)
             }
+        }
+
+        func apply(signals: [RoadSignal], to view: MKMapView) {
+            guard signals != appliedSignals else { return }
+            appliedSignals = signals
+            view.removeAnnotations(view.annotations.filter { $0 is SignalAnnotation })
+            view.addAnnotations(signals.map { SignalAnnotation(coordinate: $0.coordinate) })
         }
 
         func apply(vehicle location: CLLocation?, to view: MKMapView) {
@@ -390,6 +400,14 @@ struct MapCanvas: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            if annotation is SignalAnnotation {
+                let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
+                view.image = SignalSymbol.image
+                // 縮小地圖時自動隱藏重疊的圖示。
+                view.displayPriority = .defaultLow
+                view.isEnabled = false
+                return view
+            }
             if annotation is VehicleAnnotation {
                 let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
                 view.image = VehicleAnnotation.image(color: theme.palette.route)
@@ -459,6 +477,14 @@ private final class VehicleAnnotation: NSObject, MKAnnotation {
             UIColor.white.setFill()
             arrow.fill()
         }
+    }
+}
+
+private final class SignalAnnotation: NSObject, MKAnnotation {
+    let coordinate: CLLocationCoordinate2D
+
+    init(coordinate: CLLocationCoordinate2D) {
+        self.coordinate = coordinate
     }
 }
 

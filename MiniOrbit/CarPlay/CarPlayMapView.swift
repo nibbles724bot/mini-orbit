@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// 車機底圖。CarPlay 規定這一層只能畫地圖，按鈕與文字都由 CPMapTemplate 提供。
+/// 車機底圖。CarPlay 的按鈕與導航文字都由 CPMapTemplate 提供；
+/// 範本沒有速限欄位，因此畫在底圖上，放在安全區域內避開系統面板。
 struct CarPlayMapView: View {
     let map: MapModel
     let navigation: NavigationSession
+    let location: LocationEngine
 
     private var settings: AppSettings { .shared }
 
@@ -20,6 +22,7 @@ struct CarPlayMapView: View {
                 focus: map.focus,
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
+                signals: navigation.road.signals,
                 vehicle: navigation.isDriving ? navigation.vehicle : nil
             )
             .onChange(of: proxy.size, initial: true) { _, size in
@@ -28,5 +31,11 @@ struct CarPlayMapView: View {
             }
         }
         .ignoresSafeArea()
+        .overlay(alignment: .bottomLeading) {
+            if navigation.isActive {
+                RoadInfoView(road: navigation.road, speed: location.current?.speed)
+                    .padding(settings.usesRoundCarDisplay ? 48 : 8)
+            }
+        }
     }
 }
