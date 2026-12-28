@@ -10,7 +10,8 @@ final class AppServices {
     private init() {
         location = LocationEngine()
         let settings = AppSettings.shared
-        let road = RoadGuide(provider: OverpassClient())
+        let road = RoadGuide(provider: OverpassClient(), cameras: SpeedCameraStore())
+        road.warnsOfCameras = { settings.warnsOfCameras }
         road.isEnabled = { settings.showsRoadData }
         navigation = NavigationSession(
             location: location,

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 速限、目前時速與前方紅綠燈。手機與車機共用。
+/// 速限、目前時速、前方紅綠燈與測速照相。手機與車機共用。
 struct RoadInfoView: View {
     let road: RoadGuide
     /// 公尺／秒。
@@ -34,6 +34,21 @@ struct RoadInfoView: View {
                     levelButton("高架", .elevated)
                     levelButton("平面", .ground)
                 }
+            }
+            if let camera = road.nextCamera?.camera, let distance = road.cameraDistance {
+                let kind = camera.isAverage ? "區間測速" : "測速照相"
+                HStack(spacing: 6) {
+                    Image(uiImage: CameraSymbol.image)
+                    Text(camera.limit.map { "\(kind) \($0)" } ?? kind)
+                        .font(.subheadline.bold())
+                    Text(DistanceText.string(meters: distance))
+                        .font(.subheadline.monospacedDigit())
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Theme.panel, in: Capsule())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("前方\(kind) \(DistanceText.string(meters: distance))\(camera.limit.map { "，速限 \($0)" } ?? "")")
             }
             if let distance = road.signalDistance {
                 HStack(spacing: 6) {

@@ -27,6 +27,9 @@ final class AppSettings {
     var showsRoadData: Bool {
         didSet { defaults.set(showsRoadData, forKey: Key.showsRoadData) }
     }
+    var warnsOfCameras: Bool {
+        didSet { defaults.set(warnsOfCameras, forKey: Key.warnsOfCameras) }
+    }
     var avoidsTolls: Bool {
         didSet { defaults.set(avoidsTolls, forKey: Key.avoidsTolls) }
     }
@@ -53,6 +56,7 @@ final class AppSettings {
     private enum Key {
         static let theme = "theme"
         static let showsRoadData = "showsRoadData"
+        static let warnsOfCameras = "warnsOfCameras"
         static let avoidsTolls = "avoidsTolls"
         static let avoidsHighways = "avoidsHighways"
         static let isMuted = "isMuted"
@@ -65,6 +69,7 @@ final class AppSettings {
         self.defaults = defaults
         theme = defaults.string(forKey: Key.theme).flatMap(ThemeStyle.init) ?? .standard
         showsRoadData = defaults.object(forKey: Key.showsRoadData) as? Bool ?? true
+        warnsOfCameras = defaults.object(forKey: Key.warnsOfCameras) as? Bool ?? true
         avoidsTolls = defaults.bool(forKey: Key.avoidsTolls)
         avoidsHighways = defaults.bool(forKey: Key.avoidsHighways)
         isMuted = defaults.bool(forKey: Key.isMuted)

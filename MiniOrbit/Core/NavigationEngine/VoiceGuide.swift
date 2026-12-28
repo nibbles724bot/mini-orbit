@@ -2,7 +2,8 @@ import AVFoundation
 
 @MainActor
 protocol SpeechOutput: AnyObject {
-    func speak(_ text: String)
+    /// `interrupting` 為 false 時排在目前播報之後，不打斷轉彎指示。
+    func speak(_ text: String, interrupting: Bool)
     func stop()
 }
 
@@ -15,7 +16,7 @@ final class VoiceGuide: NSObject, SpeechOutput {
         synthesizer.delegate = self
     }
 
-    func speak(_ text: String) {
+    func speak(_ text: String, interrupting: Bool) {
         let session = AVAudioSession.sharedInstance()
         // 播報時壓低音樂，並暫停 Podcast 等語音內容。設定失敗仍嘗試播報。
         try? session.setCategory(
@@ -26,7 +27,7 @@ final class VoiceGuide: NSObject, SpeechOutput {
         try? session.setActive(true)
 
         // 新指示比播到一半的舊指示重要。
-        synthesizer.stopSpeaking(at: .immediate)
+        if interrupting { synthesizer.stopSpeaking(at: .immediate) }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-TW")
         synthesizer.speak(utterance)

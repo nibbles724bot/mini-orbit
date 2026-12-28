@@ -41,6 +41,7 @@ struct MapScreen: View {
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
                 signals: navigation.road.signals,
+                cameras: navigation.road.cameras,
                 vehicle: isDriving ? navigation.vehicle : nil
             )
             .ignoresSafeArea()

@@ -1,7 +1,7 @@
 import CoreLocation
 import Observation
 
-/// 行駛時的速限與紅綠燈。分段載入，長途路線不必一次查完；查不到時安靜地不顯示。
+/// 行駛時的速限、紅綠燈與測速照相。分段載入，長途路線不必一次查完；查不到時安靜地不顯示。
 @MainActor
 @Observable
 final class RoadGuide {
@@ -12,9 +12,20 @@ final class RoadGuide {
     /// 到下一個紅綠燈的距離，只在接近時提供。
     private(set) var signalDistance: Double?
     private(set) var signals: [RoadSignal] = []
+    /// 路線上、與目前層級相符的測速照相。
+    private(set) var cameras: [RouteCamera] = []
+    /// 接近中的測速照相與距離。
+    private(set) var nextCamera: RouteCamera?
+    private(set) var cameraDistance: Double?
 
     @ObservationIgnored var isEnabled: () -> Bool = { true }
+    @ObservationIgnored var warnsOfCameras: () -> Bool = { true }
     @ObservationIgnored private let provider: RoadDataProviding?
+    @ObservationIgnored private let cameraProvider: SpeedCameraProviding?
+    @ObservationIgnored private var allCameras: [RouteCamera] = []
+    @ObservationIgnored private var cameraTask: Task<Void, Never>?
+    /// 重新規劃後仍記得，避免同一支重複播報。
+    @ObservationIgnored private var announced: [SpeedCamera] = []
     @ObservationIgnored private var geometry: RouteGeometry?
     /// 每種層級都先算好，切換時立即生效。
     @ObservationIgnored private var features: [RoadLevel: RoadFeatures] = [:]
@@ -28,18 +39,31 @@ final class RoadGuide {
     private static let signalRange = 500.0
     private static let retryInterval: TimeInterval = 30
 
-    init(provider: RoadDataProviding?) {
+    init(provider: RoadDataProviding?, cameras: SpeedCameraProviding? = nil) {
         self.provider = provider
+        cameraProvider = cameras
     }
 
     func follow(_ route: RoutePlan) {
-        stop()
+        reset()
         geometry = route.geometry
         update(progress: 0)
+        loadCameras(on: route.geometry)
     }
 
     func stop() {
+        reset()
+        announced = []
+    }
+
+    private func reset() {
         task?.cancel()
+        cameraTask?.cancel()
+        cameraTask = nil
+        allCameras = []
+        cameras = []
+        nextCamera = nil
+        cameraDistance = nil
         task = nil
         geometry = nil
         features = [:]
@@ -64,7 +88,58 @@ final class RoadGuide {
         signalDistance = signals.first { $0.position > progress }
             .map { $0.position - progress }
             .flatMap { $0 <= Self.signalRange ? $0 : nil }
+        updateCameras(current)
         loadIfNeeded()
+    }
+
+    /// 進入提醒範圍時回傳要播報的內容，同一支只會有一次。
+    func takeCameraAlert() -> String? {
+        guard let nextCamera, !announced.contains(nextCamera.camera) else { return nil }
+        announced.append(nextCamera.camera)
+        let kind = nextCamera.camera.isAverage ? "區間測速" : "測速照相"
+        return nextCamera.camera.limit.map { "前方\(kind)，速限\($0)" } ?? "前方\(kind)"
+    }
+
+    private func updateCameras(_ features: RoadFeatures) {
+        let visible = allCameras.filter { isRelevant($0, features) }
+        if cameras != visible { cameras = visible }
+        let next = visible.first { $0.position > progress }
+            .flatMap { $0.position - progress <= Self.warningDistance(for: $0.camera) ? $0 : nil }
+        if nextCamera != next { nextCamera = next }
+        cameraDistance = next.map { $0.position - progress }
+    }
+
+    /// 只排除能確定在另一層道路上的測速照相，其餘一律提醒。
+    private func isRelevant(_ item: RouteCamera, _ features: RoadFeatures) -> Bool {
+        if item.camera.isElevated {
+            return !features.ground.contains { $0.contains(item.position) }
+        }
+        guard features.elevated.contains(where: { $0.contains(item.position) }),
+              let cameraLimit = item.camera.limit,
+              let roadLimit = features.zones.last(where: { $0.range.contains(item.position) })?.limit else { return true }
+        // 人在高架上，而這支的速限明顯低於高架速限，屬於下方的平面道路。
+        return roadLimit - cameraLimit < 20
+    }
+
+    /// 高速道路需要更早提醒。
+    private static func warningDistance(for camera: SpeedCamera) -> Double {
+        (camera.limit ?? 0) >= 80 ? 1000 : 500
+    }
+
+    private func loadCameras(on geometry: RouteGeometry) {
+        guard let cameraProvider, warnsOfCameras() else { return }
+        cameraTask = Task {
+            while !Task.isCancelled {
+                if let all = await cameraProvider.cameras() {
+                    let found = await Task.detached { CameraMatcher.cameras(all, on: geometry) }.value
+                    guard !Task.isCancelled else { return }
+                    allCameras = found
+                    update(progress: progress)
+                    return
+                }
+                try? await Task.sleep(for: .seconds(Self.retryInterval))
+            }
+        }
     }
 
     /// 由駕駛確認目前在高架還是平面。
@@ -109,6 +184,8 @@ final class RoadGuide {
                 merged.zones += section.zones
                 merged.signals += section.signals
                 merged.stacked += section.stacked
+                merged.elevated += section.elevated
+                merged.ground += section.ground
                 merged.exitNodes = section.exitNodes
                 features[level] = merged
             }

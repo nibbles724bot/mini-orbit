@@ -216,6 +216,7 @@ final class NavigationSession {
             endDrive()
             say("已抵達目的地")
         }
+        if phase == .navigating, let alert = road.takeCameraAlert() { say(alert, interrupting: false) }
     }
 
     private func snapped(_ update: CLLocation) -> CLLocation {
@@ -267,7 +268,7 @@ final class NavigationSession {
         message = "暫時無法重新規劃，將自動重試"
     }
 
-    private func say(_ text: String) {
-        if !isMuted { voice.speak(text) }
+    private func say(_ text: String, interrupting: Bool = true) {
+        if !isMuted { voice.speak(text, interrupting: interrupting) }
     }
 }

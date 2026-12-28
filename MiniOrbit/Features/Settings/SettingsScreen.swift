@@ -33,6 +33,13 @@ struct SettingsScreen: View {
                 } footer: {
                     Text("導航時會將路線座標傳送到 Overpass 公開伺服器查詢，下次導航生效。資料可能缺漏或過時，請以現場標誌與燈號為準。")
                 }
+                Section {
+                    Toggle("測速照相提醒", isOn: $settings.warnsOfCameras)
+                    Link("資料來源：內政部警政署「測速執法設置點」", destination: URL(string: "https://data.gov.tw/dataset/7320")!)
+                        .font(.footnote)
+                } footer: {
+                    Text("依政府資料開放授權條款第 1 版使用。只下載全國清單，不會送出你的位置。清單不含流動測速，下次導航生效。")
+                }
                 Section("行駛資訊") {
                     ForEach(TripField.allCases, id: \.self) { field in
                         Toggle(field.title, isOn: Binding(

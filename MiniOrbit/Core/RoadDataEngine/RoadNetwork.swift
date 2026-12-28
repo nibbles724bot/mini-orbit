@@ -44,6 +44,9 @@ struct RoadFeatures: Equatable {
     var signals: [RoadSignal] = []
     /// 上下層重疊、需要駕駛確認的路段。
     var stacked: [ClosedRange<Double>] = []
+    /// 上下層重疊、但已判斷出所在層級的路段。
+    var elevated: [ClosedRange<Double>] = []
+    var ground: [ClosedRange<Double>] = []
     /// 最後所在道路的節點，讓下一段接續判斷。
     var exitNodes: Set<Int> = []
 }
@@ -83,6 +86,8 @@ enum RoadMatcher {
         var samples: [(position: Double, limit: Int?)] = []
         var signalNodes = Set<Int>()
         var stacked: [ClosedRange<Double>] = []
+        var elevated: [ClosedRange<Double>] = []
+        var ground: [ClosedRange<Double>] = []
         var currentNodes = entryNodes
         for position in stride(from: range.lowerBound, through: range.upperBound, by: sampleSpacing) {
             guard let point = route.coordinate(at: position),
@@ -91,12 +96,11 @@ enum RoadMatcher {
             var candidates = candidates(near: point, heading: before.bearing(to: after), segments, network.ways)
             if layers(of: candidates, network.ways).count > 1 {
                 candidates = resolve(candidates, network.ways, level: level, from: currentNodes)
-                if layers(of: candidates, network.ways).count > 1 {
-                    if let last = stacked.last, position - last.upperBound <= maxGap {
-                        stacked[stacked.count - 1] = last.lowerBound...position
-                    } else {
-                        stacked.append(position...position)
-                    }
+                let remaining = layers(of: candidates, network.ways)
+                if remaining.count > 1 {
+                    extend(&stacked, to: position)
+                } else if let layer = remaining.first {
+                    if layer > 0 { extend(&elevated, to: position) } else { extend(&ground, to: position) }
                 }
             }
             if !candidates.isEmpty {
@@ -115,8 +119,18 @@ enum RoadMatcher {
             zones: zones(from: samples),
             signals: signals(signalNodes.compactMap { network.signals[$0] }, on: route, in: range),
             stacked: stacked,
+            elevated: elevated,
+            ground: ground,
             exitNodes: currentNodes
         )
+    }
+
+    private static func extend(_ ranges: inout [ClosedRange<Double>], to position: Double) {
+        if let last = ranges.last, position - last.upperBound <= maxGap {
+            ranges[ranges.count - 1] = last.lowerBound...position
+        } else {
+            ranges.append(position...position)
+        }
     }
 
     private static func layers(of candidates: [(way: Int, limit: Int?)], _ ways: [RoadWay]) -> Set<Int> {

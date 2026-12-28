@@ -34,6 +34,6 @@ final class StalledRouter: RouteProviding {
 @MainActor
 final class FakeVoice: SpeechOutput {
     private(set) var spoken: [String] = []
-    func speak(_ text: String) { spoken.append(text) }
+    func speak(_ text: String, interrupting: Bool) { spoken.append(text) }
     func stop() {}
 }

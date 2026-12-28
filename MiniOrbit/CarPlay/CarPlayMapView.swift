@@ -24,6 +24,7 @@ struct CarPlayMapView: View {
                 routes: navigation.routes,
                 selectedRouteID: navigation.selectedRouteID,
                 signals: navigation.road.signals,
+                cameras: navigation.road.cameras,
                 vehicle: navigation.isDriving ? navigation.vehicle : nil
             )
             .onChange(of: proxy.size, initial: true) { _, size in

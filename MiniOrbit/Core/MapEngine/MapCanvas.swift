@@ -64,6 +64,7 @@ struct MapCanvas: UIViewRepresentable {
     let routes: [RoutePlan]
     let selectedRouteID: RoutePlan.ID?
     let signals: [RoadSignal]
+    let cameras: [RouteCamera]
     /// 導航中的車輛位置；nil 時顯示系統的使用者位置。
     let vehicle: CLLocation?
 
@@ -104,6 +105,7 @@ struct MapCanvas: UIViewRepresentable {
         coordinator.apply(places: places, to: view)
         coordinator.apply(routes: routes, selected: selectedRouteID, to: view)
         coordinator.apply(signals: signals, to: view)
+        coordinator.apply(cameras: cameras, to: view)
         coordinator.apply(vehicle: vehicle, to: view)
         coordinator.apply(tracking: tracking, to: view)
         // 省電時暫時改為平面，恢復後回到使用者選擇的模式。
@@ -130,6 +132,7 @@ struct MapCanvas: UIViewRepresentable {
         /// 改變傾斜角會讓 MapKit 中止跟隨，動畫結束後再恢復。
         private var trackingToRestore: MapTracking?
         private var appliedSignals: [RoadSignal] = []
+        private var appliedCameras: [RouteCamera] = []
         private var appliedRoutes: [RoutePlan.ID] = []
         private var appliedRouteID: RoutePlan.ID?
         private var vehicle: VehicleAnnotation?
@@ -264,6 +267,13 @@ struct MapCanvas: UIViewRepresentable {
             appliedSignals = signals
             view.removeAnnotations(view.annotations.filter { $0 is SignalAnnotation })
             view.addAnnotations(signals.map { SignalAnnotation(coordinate: $0.coordinate) })
+        }
+
+        func apply(cameras: [RouteCamera], to view: MKMapView) {
+            guard cameras != appliedCameras else { return }
+            appliedCameras = cameras
+            view.removeAnnotations(view.annotations.filter { $0 is CameraAnnotation })
+            view.addAnnotations(cameras.map { CameraAnnotation(coordinate: $0.camera.coordinate) })
         }
 
         func apply(vehicle location: CLLocation?, to view: MKMapView) {
@@ -416,6 +426,13 @@ struct MapCanvas: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            if annotation is CameraAnnotation {
+                let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
+                view.image = CameraSymbol.image
+                view.displayPriority = .defaultHigh
+                view.isEnabled = false
+                return view
+            }
             if annotation is SignalAnnotation {
                 let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
                 view.image = SignalSymbol.image
@@ -493,6 +510,14 @@ private final class VehicleAnnotation: NSObject, MKAnnotation {
             UIColor.white.setFill()
             arrow.fill()
         }
+    }
+}
+
+private final class CameraAnnotation: NSObject, MKAnnotation {
+    let coordinate: CLLocationCoordinate2D
+
+    init(coordinate: CLLocationCoordinate2D) {
+        self.coordinate = coordinate
     }
 }
 
