@@ -34,9 +34,18 @@ struct RoadSignal: Equatable {
     }
 }
 
+/// 高架與平面道路重疊時採用哪一層。
+enum RoadLevel: CaseIterable {
+    case automatic, elevated, ground
+}
+
 struct RoadFeatures: Equatable {
     var zones: [SpeedZone] = []
     var signals: [RoadSignal] = []
+    /// 上下層重疊、需要駕駛確認的路段。
+    var stacked: [ClosedRange<Double>] = []
+    /// 最後所在道路的節點，讓下一段接續判斷。
+    var exitNodes: Set<Int> = []
 }
 
 /// 把道路資料對應到路線上。無法確定在哪條路時不給結果，因為錯的速限比沒有速限更糟。
@@ -61,7 +70,9 @@ enum RoadMatcher {
     static func features(
         of network: RoadNetwork,
         on route: RouteGeometry,
-        in range: ClosedRange<Double>
+        in range: ClosedRange<Double>,
+        level: RoadLevel = .automatic,
+        enteringFrom entryNodes: Set<Int> = []
     ) -> RoadFeatures {
         let segments = network.ways.enumerated().flatMap { index, way in
             zip(way.coordinates, way.coordinates.dropFirst()).map {
@@ -71,15 +82,30 @@ enum RoadMatcher {
 
         var samples: [(position: Double, limit: Int?)] = []
         var signalNodes = Set<Int>()
+        var stacked: [ClosedRange<Double>] = []
+        var currentNodes = entryNodes
         for position in stride(from: range.lowerBound, through: range.upperBound, by: sampleSpacing) {
             guard let point = route.coordinate(at: position),
                   let before = route.coordinate(at: position - 10),
                   let after = route.coordinate(at: position + 10) else { continue }
-            let candidates = candidates(near: point, heading: before.bearing(to: after), segments, network.ways)
+            var candidates = candidates(near: point, heading: before.bearing(to: after), segments, network.ways)
+            if layers(of: candidates, network.ways).count > 1 {
+                candidates = resolve(candidates, network.ways, level: level, from: currentNodes)
+                if layers(of: candidates, network.ways).count > 1 {
+                    if let last = stacked.last, position - last.upperBound <= maxGap {
+                        stacked[stacked.count - 1] = last.lowerBound...position
+                    } else {
+                        stacked.append(position...position)
+                    }
+                }
+            }
+            if !candidates.isEmpty {
+                currentNodes = Set(candidates.flatMap { network.ways[$0.way].nodes })
+            }
             let limits = Set(candidates.map(\.limit))
             samples.append((position, limits.count == 1 ? limits.first ?? nil : nil))
             // 高架下方的紅綠燈與高架上的車無關。
-            if Set(candidates.map { network.ways[$0.way].layer }).count == 1 {
+            if layers(of: candidates, network.ways).count == 1 {
                 for candidate in candidates {
                     signalNodes.formUnion(network.ways[candidate.way].nodes.filter { network.signals[$0] != nil })
                 }
@@ -87,8 +113,34 @@ enum RoadMatcher {
         }
         return RoadFeatures(
             zones: zones(from: samples),
-            signals: signals(signalNodes.compactMap { network.signals[$0] }, on: route, in: range)
+            signals: signals(signalNodes.compactMap { network.signals[$0] }, on: route, in: range),
+            stacked: stacked,
+            exitNodes: currentNodes
         )
+    }
+
+    private static func layers(of candidates: [(way: Int, limit: Int?)], _ ways: [RoadWay]) -> Set<Int> {
+        Set(candidates.map { ways[$0.way].layer })
+    }
+
+    /// 上下層重疊時先看駕駛的選擇；否則只留下與前一段路相連的道路，
+    /// 因為車子不經過匝道就不會換層。
+    private static func resolve(
+        _ candidates: [(way: Int, limit: Int?)],
+        _ ways: [RoadWay],
+        level: RoadLevel,
+        from nodes: Set<Int>
+    ) -> [(way: Int, limit: Int?)] {
+        let layers = layers(of: candidates, ways)
+        switch level {
+        case .elevated:
+            return candidates.filter { ways[$0.way].layer == layers.max() }
+        case .ground:
+            return candidates.filter { ways[$0.way].layer == layers.min() }
+        case .automatic:
+            let connected = candidates.filter { !nodes.isDisjoint(with: ways[$0.way].nodes) }
+            return connected.isEmpty ? candidates : connected
+        }
     }
 
     /// 與行進方向一致的道路中，分數最好以及與它難分高下的全部道路。

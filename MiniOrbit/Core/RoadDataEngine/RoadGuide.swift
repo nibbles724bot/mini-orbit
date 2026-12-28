@@ -6,6 +6,9 @@ import Observation
 @Observable
 final class RoadGuide {
     private(set) var limit: Int?
+    /// 目前路段上下層重疊且無法自動判斷，介面應提供切換鈕。
+    private(set) var isStacked = false
+    private(set) var level = RoadLevel.automatic
     /// 到下一個紅綠燈的距離，只在接近時提供。
     private(set) var signalDistance: Double?
     private(set) var signals: [RoadSignal] = []
@@ -13,7 +16,8 @@ final class RoadGuide {
     @ObservationIgnored var isEnabled: () -> Bool = { true }
     @ObservationIgnored private let provider: RoadDataProviding?
     @ObservationIgnored private var geometry: RouteGeometry?
-    @ObservationIgnored private var zones: [SpeedZone] = []
+    /// 每種層級都先算好，切換時立即生效。
+    @ObservationIgnored private var features: [RoadLevel: RoadFeatures] = [:]
     @ObservationIgnored private var loadedUntil = 0.0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var retryAfter = Date.distantPast
@@ -38,8 +42,10 @@ final class RoadGuide {
         task?.cancel()
         task = nil
         geometry = nil
-        zones = []
+        features = [:]
         signals = []
+        isStacked = false
+        level = .automatic
         limit = nil
         signalDistance = nil
         loadedUntil = 0
@@ -49,11 +55,23 @@ final class RoadGuide {
 
     func update(progress: Double) {
         self.progress = progress
-        limit = zones.last { $0.range.contains(progress) }?.limit
+        isStacked = features[.automatic]?.stacked.contains { $0.contains(progress) } ?? false
+        // 離開重疊路段後恢復自動判斷，舊的選擇不一定適用於下一段。
+        if !isStacked, level != .automatic { level = .automatic }
+        let current = features[level] ?? RoadFeatures()
+        if signals != current.signals { signals = current.signals }
+        limit = current.zones.last { $0.range.contains(progress) }?.limit
         signalDistance = signals.first { $0.position > progress }
             .map { $0.position - progress }
             .flatMap { $0 <= Self.signalRange ? $0 : nil }
         loadIfNeeded()
+    }
+
+    /// 由駕駛確認目前在高架還是平面。
+    func choose(_ level: RoadLevel) {
+        guard isStacked else { return }
+        self.level = level
+        update(progress: progress)
     }
 
     private func loadIfNeeded() {
@@ -71,14 +89,29 @@ final class RoadGuide {
                 retryAfter = .now.addingTimeInterval(Self.retryInterval)
                 return
             }
-            let features = await Task.detached {
-                RoadMatcher.features(of: network, on: geometry, in: range)
+            let entries = features.mapValues(\.exitNodes)
+            let found = await Task.detached {
+                RoadLevel.allCases.map { level in
+                    (level, RoadMatcher.features(
+                        of: network,
+                        on: geometry,
+                        in: range,
+                        level: level,
+                        enteringFrom: entries[level] ?? []
+                    ))
+                }
             }.value
             guard !Task.isCancelled else { return }
             task = nil
             loadedUntil = range.upperBound
-            zones += features.zones
-            signals += features.signals
+            for (level, section) in found {
+                var merged = features[level] ?? RoadFeatures()
+                merged.zones += section.zones
+                merged.signals += section.signals
+                merged.stacked += section.stacked
+                merged.exitNodes = section.exitNodes
+                features[level] = merged
+            }
             update(progress: progress)
         }
     }

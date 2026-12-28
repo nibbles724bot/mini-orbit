@@ -5,14 +5,36 @@ struct RoadInfoView: View {
     let road: RoadGuide
     /// 公尺／秒。
     let speed: Double?
+    /// 車機底圖不能觸控，改由導覽列按鈕切換。
+    var allowsLevelChoice = true
 
     private var isSpeeding: Bool {
         guard let limit = road.limit, let speed, speed >= 0 else { return false }
         return speed * 3.6 > Double(limit) + 1
     }
 
+    private func levelButton(_ title: String, _ level: RoadLevel) -> some View {
+        let isSelected = road.level == level
+        return Button { road.choose(level) } label: {
+            Text(title)
+                .font(.subheadline.bold())
+                .foregroundStyle(isSelected ? .white : Theme.accent)
+                .frame(minWidth: 56, minHeight: 44)
+                .background(isSelected ? Theme.banner : Theme.panel, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("目前在\(title)道路")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if allowsLevelChoice, road.isStacked {
+                HStack(spacing: 6) {
+                    levelButton("高架", .elevated)
+                    levelButton("平面", .ground)
+                }
+            }
             if let distance = road.signalDistance {
                 HStack(spacing: 6) {
                     Image(uiImage: SignalSymbol.image)

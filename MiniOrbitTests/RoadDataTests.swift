@@ -73,6 +73,50 @@ final class RoadDataTests: XCTestCase {
         ], signals: signal)
         XCTAssertNil(limit(result, at: 800))
         XCTAssertTrue(result.signals.isEmpty)
+        XCTAssertTrue(result.stacked.contains { $0.contains(800) })
+    }
+
+    /// 平面道路全長存在；匝道在 400 公尺處接上高架，之後兩層重疊。
+    private var stackedNetwork: RoadNetwork {
+        RoadNetwork(ways: [
+            way([(0, 0), (800, 0), (2000, 0)], limit: 50, nodes: [1, 2, 3]),
+            way([(400, 2), (2000, 2)], limit: 70, layer: 1, nodes: [10, 11]),
+        ], signals: [2: Fixture.point(north: 800, east: 0)])
+    }
+
+    func testContinuityKeepsTheSameLevel() {
+        // 一路開在平面道路上，沒有經過匝道，因此維持平面。
+        let ground = RoadMatcher.features(of: stackedNetwork, on: route.geometry, in: 0...2000)
+        XCTAssertEqual(limit(ground, at: 1000), 50)
+        XCTAssertEqual(ground.signals.count, 1)
+        XCTAssertTrue(ground.stacked.isEmpty)
+
+        // 從匝道進入，因此是高架，下方的紅綠燈不算。
+        let elevated = RoadMatcher.features(
+            of: stackedNetwork, on: route.geometry, in: 500...2000, enteringFrom: [10]
+        )
+        XCTAssertEqual(limit(elevated, at: 1000), 70)
+        XCTAssertTrue(elevated.signals.isEmpty)
+    }
+
+    func testDriverChoosesLevelUntilRoadsSeparate() async throws {
+        // 兩層從起點就重疊，無從判斷。
+        let network = RoadNetwork(ways: [
+            way([(0, 0), (1500, 0)], limit: 50),
+            way([(0, 2), (1500, 2)], limit: 70, layer: 1),
+        ])
+        let guide = RoadGuide(provider: FakeRoads([network]))
+        guide.follow(route)
+        for _ in 0..<300 where !guide.isStacked { try await Task.sleep(for: .milliseconds(10)) }
+        guide.update(progress: 700)
+        XCTAssertNil(guide.limit)
+        guide.choose(.elevated)
+        XCTAssertEqual(guide.limit, 70)
+        guide.choose(.ground)
+        XCTAssertEqual(guide.limit, 50)
+        guide.update(progress: 1800)
+        XCTAssertEqual(guide.level, .automatic)
+        XCTAssertFalse(guide.isStacked)
     }
 
     func testSignalsAreGroupedPerJunction() {
@@ -151,6 +195,7 @@ final class RoadDataTests: XCTestCase {
         let covered = result.zones.reduce(0) { $0 + $1.range.upperBound - $1.range.lowerBound }
         print("ROAD ways=\(network.ways.count) limited=\(network.ways.filter { $0.forwardLimit != nil }.count) nodes=\(network.signals.count)")
         print("ROAD length=\(plan.geometry.length) covered=\(covered) signals=\(result.signals.count) time=\(Date.now.timeIntervalSince(started))")
+        print("ROAD stacked=\(result.stacked.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" })")
         for zone in result.zones { print("ROAD zone \(Int(zone.range.lowerBound))-\(Int(zone.range.upperBound)) \(zone.limit)") }
         XCTAssertFalse(network.ways.isEmpty)
         XCTAssertTrue(result.zones.allSatisfy { (10...120).contains($0.limit) })

@@ -33,7 +33,7 @@ struct CarPlayMapView: View {
         .ignoresSafeArea()
         .overlay(alignment: .bottomLeading) {
             if navigation.isActive {
-                RoadInfoView(road: navigation.road, speed: location.current?.speed)
+                RoadInfoView(road: navigation.road, speed: location.current?.speed, allowsLevelChoice: false)
                     .padding(settings.usesRoundCarDisplay ? 48 : 8)
             }
         }

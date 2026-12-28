@@ -20,6 +20,7 @@ final class CarPlayMapController: NSObject {
     private var isObserving = false
     private var shownPhase: NavigationSession.Phase?
     private var shownMute: Bool?
+    private var shownLevelChoice: String?
     private var hasCentered = false
     private var lastPan = CGPoint.zero
 
@@ -72,10 +73,12 @@ final class CarPlayMapController: NSObject {
             hasCentered = true
             if phase == .idle { map.tracking = .follow }
         }
-        if phase != shownPhase || isMuted != shownMute {
+        let levelChoice = navigation.road.isStacked ? (navigation.road.level == .elevated ? "平面" : "高架") : nil
+        if phase != shownPhase || isMuted != shownMute || levelChoice != shownLevelChoice {
             let previous = shownPhase
             shownPhase = phase
             shownMute = isMuted
+            shownLevelChoice = levelChoice
             updateBarButtons(phase, isMuted: isMuted)
             if phase != previous { phaseChanged(from: previous, to: phase) }
         }
@@ -124,6 +127,11 @@ final class CarPlayMapController: NSObject {
                     self?.navigation.isMuted.toggle()
                 },
             ]
+            if let title = shownLevelChoice {
+                template.trailingNavigationBarButtons.append(CPBarButton(title: title) { [weak self] _ in
+                    self?.navigation.road.choose(title == "高架" ? .elevated : .ground)
+                })
+            }
         case .arrived:
             template.leadingNavigationBarButtons = [stopButton("完成")]
             template.trailingNavigationBarButtons = []
