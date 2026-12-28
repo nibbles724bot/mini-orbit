@@ -78,6 +78,8 @@ struct MapScreen: View {
             .animation(reduceMotion ? nil : .snappy, value: map.selection)
             .animation(reduceMotion ? nil : .snappy, value: navigation.phase)
         }
+        // 在這裡設定，切換主題時按鈕才會一起變色。
+        .tint(Theme.accent)
         .onAppear {
             if location.access == .undecided { location.requestAccess() }
             // 可能先由 CarPlay 啟動，手機畫面出現時已經定位或正在導航。

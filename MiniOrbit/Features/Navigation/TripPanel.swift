@@ -56,6 +56,8 @@ struct TripPanel: View {
                         if let first = fields.first {
                             Text(text(first, guidance))
                                 .font(.title3.bold().monospacedDigit())
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                .minimumScaleFactor(0.7)
                         }
                         if fields.count > 1 {
                             Text(fields.dropFirst().map { text($0, guidance) }.joined(separator: " · "))

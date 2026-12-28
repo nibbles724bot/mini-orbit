@@ -28,6 +28,16 @@ final class MapStateTests: XCTestCase {
         XCTAssertEqual(detail(.nominal, battery: -1), .full)
     }
 
+    func testVehicleSitsLowWhileDriving() {
+        for height in [667.0, 852.0] {
+            let margins = MapLayout.phone.margins(isDriving: true, hasSelection: false, height: height)
+            XCTAssertEqual((margins.top + height - margins.bottom) / 2, height * 0.65, accuracy: 1)
+        }
+        XCTAssertEqual(MapLayout.phone.margins(isDriving: false, hasSelection: false, height: 667).top, 76)
+        // 車機的可用範圍由系統決定。
+        XCTAssertEqual(MapLayout.car.margins(isDriving: true, hasSelection: false, height: 400).top, 8)
+    }
+
     func testLocateButtonCycle() {
         XCTAssertEqual(MapTracking.none.next, .follow)
         XCTAssertEqual(MapTracking.follow.next, .heading)

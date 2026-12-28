@@ -16,7 +16,6 @@ struct MiniOrbitApp: App {
                 favorites: AppServices.shared.favorites,
                 appearance: $appearance
             )
-            .tint(Theme.accent)
             .preferredColorScheme(appearance.colorScheme)
         }
     }

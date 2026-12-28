@@ -24,7 +24,7 @@ final class ScreenTests: XCTestCase {
             navigation: navigation,
             favorites: FavoritesStore(defaults: Fixture.defaults()),
             appearance: .constant(.system)
-        ).tint(Theme.accent))
+        ))
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
 
@@ -36,7 +36,7 @@ final class ScreenTests: XCTestCase {
         try await Task.sleep(for: .seconds(3))
         XCTAssertEqual(navigation.phase, .preview)
         XCTAssertEqual(mapView.overlays.count, 2)
-        try save(window, as: "preview")
+        try window.save(as: "preview")
 
         navigation.start(simulated: true)
         try await Task.sleep(for: .seconds(5))
@@ -51,7 +51,7 @@ final class ScreenTests: XCTestCase {
         let vehicle = try XCTUnwrap(location.current?.coordinate)
         XCTAssertLessThan(mapView.camera.centerCoordinate.distance(to: vehicle), 60)
         XCTAssertGreaterThan(mapView.camera.pitch, 30)
-        try save(window, as: "driving")
+        try window.save(as: "driving")
 
         let theme = AppSettings.shared.theme
         defer { AppSettings.shared.theme = theme }
@@ -60,12 +60,12 @@ final class ScreenTests: XCTestCase {
         let line = try XCTUnwrap(mapView.overlays.first)
         let renderer = try XCTUnwrap(mapView.renderer(for: line) as? MKPolylineRenderer)
         XCTAssertEqual(renderer.strokeColor, Palette.sport.route)
-        try save(window, as: "driving-sport")
+        try window.save(as: "driving-sport")
 
         window.traitOverrides.verticalSizeClass = .compact
         window.frame = CGRect(x: 0, y: 0, width: 844, height: 390)
         try await Task.sleep(for: .seconds(1))
-        try save(window, as: "driving-landscape")
+        try window.save(as: "driving-landscape")
 
         navigation.stop()
         try await Task.sleep(for: .seconds(1))
@@ -89,25 +89,5 @@ final class ScreenTests: XCTestCase {
             provider: FixedRoads(result: RoadNetwork(ways: [way], signals: [2: Fixture.point(north: 350, east: 0)])),
             cameras: FakeCameras(items: [camera])
         )
-    }
-
-    private func save(_ window: UIWindow, as name: String) throws {
-        guard let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
-        let folder = URL(fileURLWithPath: directory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent("\(name).png"))
-    }
-}
-
-private extension UIView {
-    func firstDescendant<T: UIView>(of type: T.Type) -> T? {
-        if let match = self as? T { return match }
-        for subview in subviews {
-            if let match = subview.firstDescendant(of: type) { return match }
-        }
-        return nil
     }
 }

@@ -9,13 +9,38 @@ struct MapLayout {
     let side: CGFloat
     /// 顯示整條路線或多個地點時的留白。
     let fitPadding: UIEdgeInsets
+    /// 行駛時的視角範圍；nil 時與平常相同。
+    var driving: Driving?
+
+    struct Driving {
+        /// 車輛在畫面上的高度比例，偏下才能看到更多前方道路。
+        let vehicleHeight: CGFloat
+        /// 避開面板的範圍，MapKit 的法律標示也會跟著移開。
+        let left: CGFloat
+        let bottom: CGFloat
+    }
+
+    func margins(isDriving: Bool, hasSelection: Bool, height: CGFloat) -> UIEdgeInsets {
+        guard isDriving, let driving else {
+            return UIEdgeInsets(top: top, left: side, bottom: hasSelection ? bottomWithSelection : bottom, right: side)
+        }
+        // 視角中心位於上下留白的正中間，由此反推上方留白。
+        let center = height * driving.vehicleHeight
+        return UIEdgeInsets(
+            top: max(2 * center - (height - driving.bottom), top),
+            left: driving.left,
+            bottom: driving.bottom,
+            right: side
+        )
+    }
 
     static let phone = MapLayout(
         top: 76,
         bottom: 8,
         bottomWithSelection: 130,
         side: 16,
-        fitPadding: UIEdgeInsets(top: 140, left: 60, bottom: 300, right: 90)
+        fitPadding: UIEdgeInsets(top: 140, left: 60, bottom: 300, right: 90),
+        driving: Driving(vehicleHeight: 0.65, left: 16, bottom: 155)
     )
     /// 橫放時面板在左側。
     static let phoneLandscape = MapLayout(
@@ -23,7 +48,8 @@ struct MapLayout {
         bottom: 8,
         bottomWithSelection: 8,
         side: 16,
-        fitPadding: UIEdgeInsets(top: 30, left: 430, bottom: 30, right: 90)
+        fitPadding: UIEdgeInsets(top: 30, left: 430, bottom: 30, right: 90),
+        driving: Driving(vehicleHeight: 0.65, left: 424, bottom: 75)
     )
     /// CarPlay 會用安全區域回報面板位置，只需少量留白。
     static let car = MapLayout(
@@ -92,17 +118,17 @@ struct MapCanvas: UIViewRepresentable {
 
     func updateUIView(_ view: MKMapView, context: Context) {
         // 讓指南針與 MapKit 法律標示避開搜尋列及地點卡片。
-        view.layoutMargins = UIEdgeInsets(
-            top: layout.top,
-            left: layout.side,
-            bottom: selection == nil ? layout.bottom : layout.bottomWithSelection,
-            right: layout.side
-        )
+        let isDriving = vehicle != nil
+        let margins = layout.margins(isDriving: isDriving, hasSelection: selection != nil, height: view.bounds.height)
+        if view.layoutMargins != margins { view.layoutMargins = margins }
+        // 行駛時定位鈕已能切換方向，指南針與比例尺只會擋住道路。
+        view.showsCompass = !isDriving
+        view.showsScale = !isDriving
 
         let coordinator = context.coordinator
         coordinator.layout = layout
         coordinator.apply(theme: theme, to: view)
-        coordinator.apply(detail: detail, showsTraffic: showsTraffic, to: view)
+        coordinator.apply(detail: detail, showsTraffic: showsTraffic, isDriving: isDriving, to: view)
         coordinator.apply(places: places, to: view)
         coordinator.apply(routes: routes, selected: selectedRouteID, to: view)
         coordinator.apply(signals: signals, to: view)
@@ -124,6 +150,7 @@ struct MapCanvas: UIViewRepresentable {
         private var theme: ThemeStyle
         private var detail = MapDetail.full
         private var showsTraffic = false
+        private var isDriving = false
         private var lastVehicleUpdate = Date.distantPast
         // 記住已套用的值，避免重複套用而打斷使用者手勢。
         private var appliedDimension = MapDimension.flat
@@ -165,12 +192,15 @@ struct MapCanvas: UIViewRepresentable {
             }
         }
 
-        func apply(detail: MapDetail, showsTraffic: Bool, to view: MKMapView) {
-            guard detail != self.detail || showsTraffic != self.showsTraffic else { return }
+        func apply(detail: MapDetail, showsTraffic: Bool, isDriving: Bool, to view: MKMapView) {
+            guard detail != self.detail || showsTraffic != self.showsTraffic || isDriving != self.isDriving else { return }
+            self.isDriving = isDriving
             self.detail = detail
             self.showsTraffic = showsTraffic
             let configuration = MKStandardMapConfiguration(elevationStyle: detail == .full ? .realistic : .flat)
             configuration.showsTraffic = showsTraffic && detail != .minimal
+            // 行駛時只留加油站與充電站，其他店家會干擾看路。
+            if isDriving { configuration.pointOfInterestFilter = MKPointOfInterestFilter(including: [.gasStation, .evCharger]) }
             view.preferredConfiguration = configuration
         }
 
