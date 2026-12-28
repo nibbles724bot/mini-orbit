@@ -6,6 +6,8 @@ import Observation
 @Observable
 final class RoadGuide {
     private(set) var limit: Int?
+    /// 目前速限是推定值。
+    private(set) var isLimitEstimated = false
     /// 目前路段上下層重疊且無法自動判斷，介面應提供切換鈕。
     private(set) var isStacked = false
     private(set) var level = RoadLevel.automatic
@@ -71,6 +73,7 @@ final class RoadGuide {
         isStacked = false
         level = .automatic
         limit = nil
+        isLimitEstimated = false
         signalDistance = nil
         loadedUntil = 0
         progress = 0
@@ -84,7 +87,9 @@ final class RoadGuide {
         if !isStacked, level != .automatic { level = .automatic }
         let current = features[level] ?? RoadFeatures()
         if signals != current.signals { signals = current.signals }
-        limit = current.zones.last { $0.range.contains(progress) }?.limit
+        let zone = current.zones.last { $0.range.contains(progress) }
+        limit = zone?.limit
+        isLimitEstimated = zone?.isEstimated ?? false
         signalDistance = signals.first { $0.position > progress }
             .map { $0.position - progress }
             .flatMap { $0 <= Self.signalRange ? $0 : nil }

@@ -32,8 +32,11 @@ struct OverpassClient: RoadDataProviding {
             .joined(separator: ",")
         return """
         [out:json][timeout:25];
-        way(around:25,\(points))[highway~"^(\(roads))(_link)?$"];
-        out geom;
+        area["ISO3166-2"="TW-TPE"]->.taipei;
+        way(around:25,\(points))[highway~"^(\(roads))(_link)?$"]->.roads;
+        way.roads(area.taipei);
+        out ids;
+        .roads out geom;
         node(around:25,\(points))[highway=traffic_signals];
         out;
         """
@@ -41,20 +44,26 @@ struct OverpassClient: RoadDataProviding {
 
     static func decode(_ data: Data) throws -> RoadNetwork {
         var network = RoadNetwork()
-        for element in try JSONDecoder().decode(Response.self, from: data).elements {
+        let elements = try JSONDecoder().decode(Response.self, from: data).elements
+        // 只有 ID、沒有形狀的項目，是用來標明哪些道路在臺北市。
+        let taipei = Set(elements.filter { $0.type == "way" && $0.geometry == nil }.map(\.id))
+        for element in elements {
             let tags = element.tags ?? [:]
             if element.type == "node", let latitude = element.lat, let longitude = element.lon {
                 network.signals[element.id] = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
             } else if element.type == "way", let geometry = element.geometry {
                 let both = speed(tags["maxspeed"])
+                let isTagged = tags.keys.contains { $0.hasPrefix("maxspeed") }
+                let local = !isTagged && taipei.contains(element.id) ? TaipeiSpeedLimits.limit(for: tags) : nil
                 network.ways.append(RoadWay(
                     nodes: element.nodes ?? [],
                     coordinates: geometry.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) },
-                    forwardLimit: speed(tags["maxspeed:forward"]) ?? both,
-                    backwardLimit: speed(tags["maxspeed:backward"]) ?? both,
+                    forwardLimit: speed(tags["maxspeed:forward"]) ?? both ?? local?.value,
+                    backwardLimit: speed(tags["maxspeed:backward"]) ?? both ?? local?.value,
                     isOneway: tags["oneway"] == "yes" || tags["highway"]?.hasPrefix("motorway") == true
                         || tags["junction"] == "roundabout",
-                    layer: tags["layer"].flatMap { Int($0) } ?? 0
+                    layer: tags["layer"].flatMap { Int($0) } ?? 0,
+                    isEstimated: local?.isEstimated ?? false
                 ))
             }
         }

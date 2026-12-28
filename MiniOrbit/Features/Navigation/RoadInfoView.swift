@@ -69,7 +69,17 @@ struct RoadInfoView: View {
                         .foregroundStyle(.black)
                         .frame(width: 54, height: 54)
                         .background(.white, in: Circle())
-                        .overlay(Circle().strokeBorder(.red, lineWidth: 6))
+                        .overlay(Circle().strokeBorder(road.isLimitEstimated ? .gray : .red, lineWidth: 6))
+                        .overlay(alignment: .bottom) {
+                            if road.isLimitEstimated {
+                                Text("推定")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .background(.gray, in: Capsule())
+                                    .offset(y: 5)
+                            }
+                        }
                     if let speed, speed >= 0 {
                         Text("\(Int((speed * 3.6).rounded()))")
                             .font(.title2.bold().monospacedDigit())
@@ -80,7 +90,7 @@ struct RoadInfoView: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("速限 \(limit)，目前 \(SpeedText.string(metersPerSecond: speed))\(isSpeeding ? "，已超速" : "")")
+                .accessibilityLabel("\(road.isLimitEstimated ? "推定" : "")速限 \(limit)，目前 \(SpeedText.string(metersPerSecond: speed))\(isSpeeding ? "，已超速" : "")")
             }
         }
         .shadow(color: .black.opacity(0.18), radius: 6, y: 2)

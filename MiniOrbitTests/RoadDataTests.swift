@@ -148,6 +148,59 @@ final class RoadDataTests: XCTestCase {
         XCTAssertNil(OverpassClient.speed("TW:urban"))
     }
 
+    func testTaipeiLimits() {
+        func limit(_ name: String?, _ highway: String = "primary", _ extra: [String: String] = [:]) -> TaipeiSpeedLimits.Limit? {
+            var tags = extra
+            tags["name"] = name
+            tags["highway"] = highway
+            return TaipeiSpeedLimits.limit(for: tags)
+        }
+        XCTAssertEqual(limit("忠孝東路五段"), .init(value: 50, isEstimated: true))
+        XCTAssertEqual(limit("市民大道三段"), .init(value: 40, isEstimated: false))
+        XCTAssertEqual(limit("市民大道七段"), .init(value: 50, isEstimated: true))
+        XCTAssertEqual(limit("市民大道高架道路", "trunk", ["layer": "1"]), .init(value: 80, isEstimated: false))
+        XCTAssertEqual(limit("承德路七段"), .init(value: 60, isEstimated: false))
+        XCTAssertEqual(limit("永吉路", "tertiary", ["lanes": "2"])?.value, 50)
+        // 無法確定的一律不推定。
+        XCTAssertNil(limit("永吉路", "tertiary"))
+        XCTAssertNil(limit("永吉路30巷", "secondary"))
+        XCTAssertNil(limit("忠孝東路五段", "primary_link"))
+        XCTAssertNil(limit("市民大道三段", "primary", ["layer": "1"]))
+        XCTAssertNil(limit("環河快速道路", "trunk"))
+        XCTAssertNil(limit("大度路三段"))
+        XCTAssertNil(limit("市民大道"))
+        XCTAssertNil(limit(nil))
+    }
+
+    func testTaipeiLimitsApplyOnlyInsideTaipeiAndNeverOverrideTags() throws {
+        func way(_ id: Int, _ tags: String) -> String {
+            #"{"type":"way","id":\#(id),"nodes":[1,2],"geometry":[{"lat":25,"lon":121},{"lat":25.1,"lon":121}],"tags":{\#(tags)}}"#
+        }
+        let json = #"{"elements":[{"type":"way","id":1},{"type":"way","id":3},{"type":"way","id":4},"#
+            + [
+                way(1, #""highway":"primary","name":"信義路五段""#),
+                way(2, #""highway":"primary","name":"中山路一段""#),
+                way(3, #""highway":"primary","name":"信義路五段","maxspeed":"40""#),
+                way(4, #""highway":"primary","name":"信義路五段","maxspeed":"signals""#),
+            ].joined(separator: ",") + "]}"
+        let ways = try OverpassClient.decode(Data(json.utf8)).ways
+        XCTAssertEqual(ways.map(\.forwardLimit), [50, nil, 40, nil])
+        XCTAssertEqual(ways.map(\.isEstimated), [true, false, false, false])
+    }
+
+    func testEstimatedZoneStaysSeparate() async throws {
+        var estimated = way([(1000, 0), (2000, 0)], limit: 50)
+        estimated.isEstimated = true
+        let guide = RoadGuide(provider: FakeRoads([RoadNetwork(ways: [way([(0, 0), (1000, 0)], limit: 50), estimated])]))
+        guide.follow(route)
+        for _ in 0..<300 where guide.limit == nil { try await Task.sleep(for: .milliseconds(10)) }
+        guide.update(progress: 500)
+        XCTAssertFalse(guide.isLimitEstimated)
+        guide.update(progress: 1500)
+        XCTAssertEqual(guide.limit, 50)
+        XCTAssertTrue(guide.isLimitEstimated)
+    }
+
     func testGuideReportsLimitAndUpcomingSignal() async throws {
         let network = RoadNetwork(
             ways: [way([(0, 0), (1200, 0), (2000, 0)], limit: 50, nodes: [1, 2, 3])],
@@ -193,10 +246,10 @@ final class RoadDataTests: XCTestCase {
         let started = Date.now
         let result = RoadMatcher.features(of: network, on: plan.geometry, in: 0...plan.geometry.length)
         let covered = result.zones.reduce(0) { $0 + $1.range.upperBound - $1.range.lowerBound }
-        print("ROAD ways=\(network.ways.count) limited=\(network.ways.filter { $0.forwardLimit != nil }.count) nodes=\(network.signals.count)")
+        print("ROAD ways=\(network.ways.count) limited=\(network.ways.filter { $0.forwardLimit != nil }.count) estimated=\(network.ways.filter(\.isEstimated).count) nodes=\(network.signals.count)")
         print("ROAD length=\(plan.geometry.length) covered=\(covered) signals=\(result.signals.count) time=\(Date.now.timeIntervalSince(started))")
         print("ROAD stacked=\(result.stacked.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" })")
-        for zone in result.zones { print("ROAD zone \(Int(zone.range.lowerBound))-\(Int(zone.range.upperBound)) \(zone.limit)") }
+        for zone in result.zones { print("ROAD zone \(Int(zone.range.lowerBound))-\(Int(zone.range.upperBound)) \(zone.limit)\(zone.isEstimated ? " 推定" : "")") }
         XCTAssertFalse(network.ways.isEmpty)
         XCTAssertTrue(result.zones.allSatisfy { (10...120).contains($0.limit) })
     }

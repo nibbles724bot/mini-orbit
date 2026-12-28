@@ -28,10 +28,12 @@ struct SettingsScreen: View {
                     Toggle("速限與紅綠燈", isOn: $settings.showsRoadData)
                     Link("資料來源：© OpenStreetMap 貢獻者", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
                         .font(.footnote)
+                    Link("臺北市速限：臺北市交通管制工程處", destination: URL(string: "https://data.gov.tw/dataset/121671")!)
+                        .font(.footnote)
                 } header: {
                     Text("道路資料")
                 } footer: {
-                    Text("導航時會將路線座標傳送到 Overpass 公開伺服器查詢，下次導航生效。資料可能缺漏或過時，請以現場標誌與燈號為準。")
+                    Text("導航時會將路線座標傳送到 Overpass 公開伺服器查詢，下次導航生效。灰框「推定」表示圖資沒有標示、依臺北市規定推定為 50，慢車道與未劃車道線的道路可能更低。資料可能缺漏或過時，請以現場標誌與燈號為準。")
                 }
                 Section {
                     Toggle("測速照相提醒", isOn: $settings.warnsOfCameras)

@@ -9,6 +9,8 @@ struct RoadWay {
     let isOneway: Bool
     /// 高架、地下道與平面道路的層級不同。
     let layer: Int
+    /// 速限為推定值，不是圖資或官方表列。
+    var isEstimated = false
 }
 
 struct RoadNetwork {
@@ -20,6 +22,7 @@ struct RoadNetwork {
 struct SpeedZone: Equatable {
     let range: ClosedRange<Double>
     let limit: Int
+    var isEstimated = false
 }
 
 struct RoadSignal: Equatable {
@@ -83,7 +86,7 @@ enum RoadMatcher {
             }
         }
 
-        var samples: [(position: Double, limit: Int?)] = []
+        var samples: [(position: Double, limit: Int?, isEstimated: Bool)] = []
         var signalNodes = Set<Int>()
         var stacked: [ClosedRange<Double>] = []
         var elevated: [ClosedRange<Double>] = []
@@ -107,7 +110,11 @@ enum RoadMatcher {
                 currentNodes = Set(candidates.flatMap { network.ways[$0.way].nodes })
             }
             let limits = Set(candidates.map(\.limit))
-            samples.append((position, limits.count == 1 ? limits.first ?? nil : nil))
+            samples.append((
+                position,
+                limits.count == 1 ? limits.first ?? nil : nil,
+                candidates.contains { network.ways[$0.way].isEstimated }
+            ))
             // 高架下方的紅綠燈與高架上的車無關。
             if layers(of: candidates, network.ways).count == 1 {
                 for candidate in candidates {
@@ -191,18 +198,18 @@ enum RoadMatcher {
         return best.filter { $0.value.score <= lowest + ambiguity }.map { ($0.key, $0.value.limit) }
     }
 
-    private static func zones(from samples: [(position: Double, limit: Int?)]) -> [SpeedZone] {
+    private static func zones(from samples: [(position: Double, limit: Int?, isEstimated: Bool)]) -> [SpeedZone] {
         var zones: [SpeedZone] = []
         for sample in samples {
             guard let limit = sample.limit else { continue }
             if let last = zones.last, sample.position - last.range.upperBound <= maxGap {
-                if last.limit == limit {
-                    zones[zones.count - 1] = SpeedZone(range: last.range.lowerBound...sample.position, limit: limit)
+                if last.limit == limit, last.isEstimated == sample.isEstimated {
+                    zones[zones.count - 1] = SpeedZone(range: last.range.lowerBound...sample.position, limit: limit, isEstimated: last.isEstimated)
                     continue
                 }
-                zones[zones.count - 1] = SpeedZone(range: last.range.lowerBound...sample.position, limit: last.limit)
+                zones[zones.count - 1] = SpeedZone(range: last.range.lowerBound...sample.position, limit: last.limit, isEstimated: last.isEstimated)
             }
-            zones.append(SpeedZone(range: sample.position...sample.position, limit: limit))
+            zones.append(SpeedZone(range: sample.position...sample.position, limit: limit, isEstimated: sample.isEstimated))
         }
         return zones.filter { $0.range.upperBound > $0.range.lowerBound }
     }
