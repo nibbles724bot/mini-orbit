@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    # 只改文件時不執行，節省 macOS 額度。
+    paths:
+      - "MiniOrbit/**"
+      - "MiniOrbitTests/**"
+      - "MiniOrbit.xcodeproj/**"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          # 模擬器型號會隨 runner 映像更新，因此挑一台現有的 iPhone。
+          device=$(xcrun simctl list devices available --json \
+            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid // empty')
+          test -n "$device" || { echo "::error::No iPhone simulator available"; exit 1; }
+          xcodebuild test \
+            -project MiniOrbit.xcodeproj \
+            -scheme MiniOrbit \
+            -destination "platform=iOS Simulator,id=$device" \
+            CODE_SIGNING_ALLOWED=NO
