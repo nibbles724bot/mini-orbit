@@ -29,9 +29,10 @@ final class MapStateTests: XCTestCase {
     }
 
     func testVehicleSitsLowWhileDriving() {
-        for height in [667.0, 852.0] {
+        for height: CGFloat in [667, 852] {
             let margins = MapLayout.phone.margins(isDriving: true, hasSelection: false, height: height)
-            XCTAssertEqual((margins.top + height - margins.bottom) / 2, height * 0.65, accuracy: 1)
+            let center: CGFloat = (margins.top + height - margins.bottom) / 2
+            XCTAssertEqual(center, height * 0.65, accuracy: 1)
         }
         XCTAssertEqual(MapLayout.phone.margins(isDriving: false, hasSelection: false, height: 667).top, 76)
         // 車機的可用範圍由系統決定。
