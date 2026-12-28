@@ -144,6 +144,23 @@ final class RoadDataTests: XCTestCase {
         XCTAssertTrue(forks("primary", straight: "primary", left: "primary").isEmpty)
     }
 
+    func testLanesAndSignalsBeforeTheTurn() async throws {
+        var road = way([(0, 0), (900, 0), (2000, 0)], limit: 50, nodes: [1, 2, 3])
+        road.forwardLanes = RoadLane.parse("left|through|right")
+        road.backwardLanes = RoadLane.parse("through|through")
+        let guide = RoadGuide(provider: FakeRoads([RoadNetwork(ways: [road], signals: [
+            2: Fixture.point(north: 900, east: 0), 3: Fixture.point(north: 2000, east: 0),
+        ])]))
+        guide.follow(route)
+        for _ in 0..<300 where guide.limit == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(guide.laneHint(at: 2000, for: .right)?.lanes.map(\.isRecommended), [false, false, true])
+        XCTAssertEqual(guide.signalNumber(at: 2000), 2)
+        guide.update(progress: 1000)
+        XCTAssertEqual(guide.signalNumber(at: 2000), 1)
+        // 轉彎處沒有紅綠燈。
+        XCTAssertNil(guide.signalNumber(at: 1500))
+    }
+
     func testSignalsAreGroupedPerJunction() {
         let result = features(
             [way([(0, 0), (500, 0), (520, 0), (1200, 0), (2000, 0)], limit: 50, nodes: [1, 2, 3, 4, 5])],

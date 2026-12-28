@@ -57,6 +57,7 @@ final class NavigationSession {
     private static let refreshInterval: TimeInterval = 300
 
     private static let arrowDistance = 1500.0
+    private static let detailDistance = 700.0
     private static let rerouteInterval: TimeInterval = 10
     private static let maxRerouteInterval: TimeInterval = 60
 
@@ -66,6 +67,20 @@ final class NavigationSession {
     var arrowPosition: Double? {
         guard phase == .navigating, let guidance, guidance.distanceToManeuver <= Self.arrowDistance else { return nil }
         return guidance.maneuverPosition
+    }
+    /// 接近轉彎時的車道提示。
+    var laneHint: LaneHint? {
+        guard phase == .navigating, let guidance, let position = guidance.maneuverPosition,
+              guidance.distanceToManeuver <= Self.detailDistance else { return nil }
+        return road.laneHint(at: position, for: guidance.turn)
+    }
+    /// 在前方第幾個紅綠燈轉彎。太多個時數不清楚，不提示。
+    var signalNumber: Int? {
+        guard phase == .navigating, let guidance, let position = guidance.maneuverPosition,
+              guidance.distanceToManeuver <= Self.detailDistance,
+              [.left, .right, .uTurn].contains(guidance.turn),
+              let number = road.signalNumber(at: position), number <= 4 else { return nil }
+        return number
     }
     var selectedRoute: RoutePlan? { routes.first { $0.id == selectedRouteID } }
 
@@ -266,8 +281,9 @@ final class NavigationSession {
             if update.timestamp >= nextReroute { reroute(from: update) }
         case .arrived:
             phase = .arrived
+            let side = tracker?.destinationSide
             endDrive()
-            say("已抵達目的地")
+            say(side.map { "已抵達，目的地在\($0)" } ?? "已抵達目的地")
         }
         guard phase == .navigating else { return }
         if let alert = road.takeCameraAlert() { say(alert, interrupting: false) }
@@ -376,6 +392,6 @@ final class NavigationSession {
     }
 
     private func say(_ text: String, interrupting: Bool = true) {
-        if !isMuted { voice.speak(text, interrupting: interrupting) }
+        if !isMuted { voice.speak(SpokenText.string(text), interrupting: interrupting) }
     }
 }

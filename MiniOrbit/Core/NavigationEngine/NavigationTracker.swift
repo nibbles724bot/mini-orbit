@@ -36,6 +36,8 @@ struct NavigationTracker {
     /// 下一個是叉路時更早一起提示，因為需要時間變換車道。
     private static let forkFollowUpDistance = 500.0
     private static let highwaySpeed = 16.0
+    /// 轉彎後要直行這麼遠時先說一聲，駕駛才不會以為漏聽了。
+    private static let longStretch = 3000.0
     private static let coastMargin = 60.0
 
     private enum Prompt: Int { case early = 1, far, middle, near }
@@ -60,6 +62,13 @@ struct NavigationTracker {
     private var promptedStep: Double?
     private var lastPrompt = 0
     private var secondsPerMeter: Double
+
+    /// 目的地在行進方向的哪一邊；MapKit 沒說時為 nil。
+    var destinationSide: String? {
+        guard let text = route.steps.last?.instruction else { return nil }
+        if text.contains("右") { return "右邊" }
+        return text.contains("左") ? "左邊" : nil
+    }
 
     init(route: RoutePlan) {
         self.route = route
@@ -130,8 +139,13 @@ struct NavigationTracker {
     private mutating func prompt(speed: Double) -> Event? {
         guard let step = Self.nextStep(in: steps, after: progress) else { return nil }
         if promptedStep != step.position {
+            let hasPassedTurn = promptedStep.map { $0 <= progress } ?? false
             promptedStep = step.position
             lastPrompt = 0
+            let distance = guidance.distanceToManeuver
+            if hasPassedTurn, distance >= Self.longStretch {
+                return .announce("沿目前道路行駛 \(DistanceText.string(meters: distance))")
+            }
         }
 
         let distance = guidance.distanceToManeuver
@@ -156,12 +170,12 @@ struct NavigationTracker {
         if prompt == .near, step.turn == .arrive { return nil }
         if prompt == .near {
             guard let next = guidance.followUp else { return .announce(step.instruction) }
-            return .announce("\(step.instruction)，然後\(next.instruction)")
+            return .announce("\(step.instruction)，然後\(InstructionText(next.instruction).short)")
         }
         let spoken = max((distance / 50).rounded() * 50, 50)
         var text = "\(DistanceText.string(meters: spoken))後，\(step.instruction)"
         // 連續的叉路要一次講完，過了第一個才說就來不及了。
-        if prompt == .middle, let next = guidance.followUp, next.turn.isFork { text += "，接著\(next.instruction)" }
+        if prompt == .middle, let next = guidance.followUp, next.turn.isFork { text += "，接著\(InstructionText(next.instruction).short)" }
         return .announce(text)
     }
 

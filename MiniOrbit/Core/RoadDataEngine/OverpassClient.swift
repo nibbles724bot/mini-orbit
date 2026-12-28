@@ -65,7 +65,9 @@ struct OverpassClient: RoadDataProviding {
                     layer: tags["layer"].flatMap { Int($0) } ?? 0,
                     isEstimated: local?.isEstimated ?? false,
                     highway: tags["highway"] ?? "",
-                    destination: destination(tags)
+                    destination: destination(tags),
+                    forwardLanes: RoadLane.parse(tags["turn:lanes:forward"] ?? tags["turn:lanes"]),
+                    backwardLanes: RoadLane.parse(tags["turn:lanes:backward"])
                 ))
             }
         }

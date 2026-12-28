@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ManeuverBanner: View {
     let guidance: Guidance
+    var lanes: LaneHint?
+    var signalNumber: Int?
     let repeatInstruction: () -> Void
 
     var body: some View {
@@ -37,10 +39,21 @@ struct ManeuverBanner: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
+                    if let signalNumber {
+                        HStack(spacing: 6) {
+                            Image(uiImage: SignalSymbol.image)
+                            Text("在第 \(signalNumber) 個紅綠燈").font(.headline)
+                        }
+                    }
                 }
                 Spacer(minLength: 0)
             }
             .padding(16)
+            if let lanes {
+                LaneRow(hint: lanes)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+            }
             if let next = guidance.followUp {
                 HStack(spacing: 10) {
                     Text("接著")
@@ -66,6 +79,8 @@ struct ManeuverBanner: View {
     private var accessibilityText: String {
         let distance = guidance.isImminent ? "現在" : "\(DistanceText.string(meters: guidance.distanceToManeuver))後"
         let next = guidance.followUp.map { "，接著\($0.instruction)" } ?? ""
-        return "\(distance)，\(guidance.instruction)\(next)"
+        let signal = signalNumber.map { "在第 \($0) 個紅綠燈，" } ?? ""
+        let lane = lanes.map { "，\($0.text)" } ?? ""
+        return "\(distance)，\(signal)\(guidance.instruction)\(lane)\(next)"
     }
 }

@@ -168,6 +168,7 @@ struct MapCanvas: UIViewRepresentable {
         private var appliedRoutes: [RoutePlan.ID] = []
         private var appliedRouteID: RoutePlan.ID?
         private var appliedArrow: Double?
+        private var arrowCoordinate: CLLocationCoordinate2D?
         private var vehicle: VehicleAnnotation?
         private var followScale = 1.0
 
@@ -292,6 +293,7 @@ struct MapCanvas: UIViewRepresentable {
             appliedRouteID = selected
             view.removeOverlays(view.overlays)
             appliedArrow = nil
+            arrowCoordinate = nil
             // 選取的路線最後加入，才會疊在其他路線上面。
             let ordered = routes.filter { $0.id != selected } + routes.filter { $0.id == selected }
             for route in ordered {
@@ -310,6 +312,7 @@ struct MapCanvas: UIViewRepresentable {
         func apply(arrow position: Double?, on route: RoutePlan?, to view: MKMapView) {
             guard position != appliedArrow else { return }
             appliedArrow = position
+            arrowCoordinate = position.flatMap { route?.geometry.coordinate(at: $0) }
             view.removeOverlays(view.overlays.filter { $0 is ArrowLine })
             guard let position, let route else { return }
             let lines = ManeuverArrow.lines(on: route.geometry, at: position)
@@ -377,7 +380,10 @@ struct MapCanvas: UIViewRepresentable {
         private func vehicleCamera(_ vehicle: VehicleAnnotation) -> MKMapCamera {
             MKMapCamera(
                 lookingAtCenter: vehicle.coordinate,
-                fromDistance: (appliedDimension == .tilted ? 700 : 1200) * followScale,
+                fromDistance: (appliedDimension == .tilted ? 700 : 1200) * followScale * DrivingZoom.scale(
+                    speed: vehicle.location.speed,
+                    distanceToTurn: arrowCoordinate.map { vehicle.coordinate.distance(to: $0) }
+                ),
                 pitch: appliedDimension.pitch,
                 heading: appliedTracking == .heading ? vehicle.course : 0
             )
@@ -546,6 +552,16 @@ struct MapCanvas: UIViewRepresentable {
                 if model.selection == place { model.selection = nil }
             }
         }
+    }
+}
+
+/// 車速快時拉遠看前方，接近轉彎時拉近看清楚路口。
+enum DrivingZoom {
+    static func scale(speed: Double, distanceToTurn: Double?) -> Double {
+        // 時速約 45 公里起開始拉遠，約 110 公里時最遠。
+        let extra = min(max((speed - 12.5) / 18, 0), 1) * 0.9
+        let ease = distanceToTurn.map { min(max(($0 - 150) / 350, 0), 1) } ?? 1
+        return 1 + extra * ease
     }
 }
 

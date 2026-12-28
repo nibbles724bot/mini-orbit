@@ -81,6 +81,12 @@ final class InterchangeTests: XCTestCase {
         log(name, "紅綠燈 \(road.signals.map { Int($0.position) })")
         log(name, "測速 \(road.cameras.map { "\(Int($0.position)) \($0.camera.limit ?? 0) \($0.camera.address)" })")
 
+        for step in plan.steps {
+            let lanes = road.laneHint(at: step.position, for: step.turn).map { hint in
+                hint.lanes.map { ($0.isRecommended ? "*" : "") + $0.direction }.joined(separator: "|")
+            }
+            if let lanes { log(name, "車道 \(Int(step.position)) \(lanes)") }
+        }
         for fork in road.forks { log(name, "叉路 \(Int(fork.position)) \(fork.side) \(fork.destination ?? "")") }
         // 上下交流道至少會經過一個叉路。
         if name != "穿越" { XCTAssertFalse(road.forks.isEmpty, name) }

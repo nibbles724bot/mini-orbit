@@ -143,7 +143,11 @@ struct MapScreen: View {
                 navigation.plan(using: route.plan, to: route.destination.place)
             }
         } else if navigation.isActive, let guidance = navigation.guidance {
-            ManeuverBanner(guidance: guidance) { navigation.repeatInstruction() }
+            ManeuverBanner(
+                guidance: guidance,
+                lanes: navigation.laneHint,
+                signalNumber: navigation.signalNumber
+            ) { navigation.repeatInstruction() }
         }
     }
 

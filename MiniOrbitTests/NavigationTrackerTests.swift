@@ -184,6 +184,43 @@ final class NavigationTrackerTests: XCTestCase {
         XCTAssertNil(tracker.guidance.maneuverPosition)
     }
 
+    func testLaneHints() {
+        func hint(_ text: String, _ turn: Turn) -> String? {
+            LaneHint(RoadLane.parse(text), for: turn)?.lanes
+                .map { ($0.isRecommended ? "*" : "") + $0.direction }.joined(separator: "|")
+        }
+        XCTAssertEqual(hint("left|through|through;right", .right), "left|through|*right")
+        XCTAssertEqual(hint("||slight_right", .keepRight), "through|through|*slight_right")
+        XCTAssertEqual(hint("through|through|slight_right", .keepLeft), "*through|*through|slight_right")
+        // 每個車道都能走，或沒有合適的車道時不提示。
+        XCTAssertNil(hint("through|through", .keepLeft))
+        XCTAssertNil(hint("through|through", .right))
+        XCTAssertNil(hint("through", .right))
+    }
+
+    func testLongStretchIsAnnouncedAfterTurning() {
+        let geometry = RouteGeometry(coordinates: [
+            Fixture.origin, Fixture.point(north: 500, east: 0), Fixture.point(north: 500, east: 5000),
+        ])
+        let route = RoutePlan(name: "", travelTime: 300, hasTolls: false, geometry: geometry, steps: [
+            RouteStep(instruction: "右轉", position: 500, turn: .right),
+            RouteStep(instruction: "目的地在你的右邊", position: geometry.length, turn: .arrive),
+        ])
+        var tracker = NavigationTracker(route: route)
+        XCTAssertEqual(tracker.destinationSide, "右邊")
+        XCTAssertEqual(tracker.update(Fixture.fix(north: 480, east: 0)), .announce("右轉"))
+        XCTAssertEqual(tracker.update(Fixture.fix(north: 500, east: 100)), .announce("沿目前道路行駛 4.9 公里"))
+        XCTAssertNil(tracker.update(Fixture.fix(north: 500, east: 110)))
+    }
+
+    func testSpokenRoadNamesAndZoom() {
+        XCTAssertEqual(SpokenText.string("靠左行駛上國1，朝桃園前進"), "靠左行駛上國道一號，朝桃園前進")
+        XCTAssertEqual(SpokenText.string("國中路右轉"), "國中路右轉")
+        XCTAssertEqual(DrivingZoom.scale(speed: 10, distanceToTurn: nil), 1)
+        XCTAssertGreaterThan(DrivingZoom.scale(speed: 30, distanceToTurn: nil), 1.8)
+        XCTAssertEqual(DrivingZoom.scale(speed: 30, distanceToTurn: 100), 1)
+    }
+
     func testOffRouteNeedsConsecutiveFixes() {
         var tracker = NavigationTracker(route: Fixture.route())
         XCTAssertNil(tracker.update(Fixture.fix(north: 500, east: 0)))

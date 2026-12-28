@@ -15,6 +15,9 @@ struct RoadWay {
     var highway = ""
     /// 路標上的往向。
     var destination: String?
+    /// 路口前各車道的方向。
+    var forwardLanes: [RoadLane] = []
+    var backwardLanes: [RoadLane] = []
 }
 
 struct RoadNetwork {
@@ -57,6 +60,7 @@ struct RoadFeatures: Equatable {
     /// 最後所在道路的節點，讓下一段接續判斷。
     var exitNodes: Set<Int> = []
     var forks: [RoadFork] = []
+    var laneZones: [LaneZone] = []
 }
 
 /// 把道路資料對應到路線上。無法確定在哪條路時不給結果，因為錯的速限比沒有速限更糟。
@@ -98,6 +102,7 @@ enum RoadMatcher {
         var ground: [ClosedRange<Double>] = []
         var currentNodes = entryNodes
         var track: [(position: Double, ways: Set<Int>)] = []
+        var laneZones: [LaneZone] = []
         for position in stride(from: range.lowerBound, through: range.upperBound, by: sampleSpacing) {
             guard let point = route.coordinate(at: position),
                   let before = route.coordinate(at: position - 10),
@@ -121,6 +126,15 @@ enum RoadMatcher {
                 limits.count == 1 ? limits.first ?? nil : nil,
                 candidates.contains { network.ways[$0.way].isEstimated }
             ))
+            // 分不清在哪條路上時不提示車道。
+            if candidates.count == 1, let index = candidates.first?.way {
+                let lanes = lanes(of: network.ways[index], at: point, heading: before.bearing(to: after))
+                if let last = laneZones.last, last.lanes == lanes, position - last.range.upperBound <= sampleSpacing {
+                    laneZones[laneZones.count - 1] = LaneZone(range: last.range.lowerBound...position, lanes: lanes)
+                } else if !lanes.isEmpty {
+                    laneZones.append(LaneZone(range: position...position, lanes: lanes))
+                }
+            }
             // 高架下方的紅綠燈與高架上的車無關。
             if layers(of: candidates, network.ways).count == 1 {
                 track.append((position, Set(candidates.map(\.way))))
@@ -136,8 +150,19 @@ enum RoadMatcher {
             elevated: elevated,
             ground: ground,
             exitNodes: currentNodes,
-            forks: ForkFinder(ways: network.ways, route: route).forks(along: track, before: range.upperBound)
+            forks: ForkFinder(ways: network.ways, route: route).forks(along: track, before: range.upperBound),
+            laneZones: laneZones
         )
+    }
+
+    private static func lanes(of way: RoadWay, at point: CLLocationCoordinate2D, heading: Double) -> [RoadLane] {
+        guard !way.forwardLanes.isEmpty || !way.backwardLanes.isEmpty else { return [] }
+        let segments = zip(way.coordinates, way.coordinates.dropFirst())
+        guard let nearest = segments.min(by: {
+            point.distance(toSegmentFrom: $0.0, to: $0.1) < point.distance(toSegmentFrom: $1.0, to: $1.1)
+        }) else { return [] }
+        let turn = (nearest.0.bearing(to: nearest.1) - heading + 540).truncatingRemainder(dividingBy: 360) - 180
+        return abs(turn) < 90 ? way.forwardLanes : way.backwardLanes
     }
 
     private static func extend(_ ranges: inout [ClosedRange<Double>], to position: Double) {
