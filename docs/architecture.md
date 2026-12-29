@@ -46,6 +46,7 @@ MiniOrbit/
 - 車機場景由系統依 `Config/Info.plist` 建立，透過 `AppServices.shared` 取得與手機相同的 `NavigationSession`。從任一邊開始或結束導航，另一邊都會同步。
 - 地圖視角各自獨立：手機與車機各有一個 `MapModel`，共用 `MapCanvas`。
 - `CarPlayMapController` 負責畫面與按鈕，`CarPlayNavigationManager` 把導航狀態轉成 CarPlay 的行程與轉彎資訊。
+- 車道放在 `upcomingManeuvers` 的第二個，只帶 120 × 18 的圖，這是 Apple 規定的做法；此時「接著」的轉彎可能不顯示。紅綠燈寫在指示文字中，放不下時系統會改用較短的版本。
 - 拔除車機時只結束車機畫面，導航在手機上繼續。
 - 車機的轉彎卡片、抵達時間與按鈕由系統排版，App 只能控制底圖與卡片底色。「行駛資訊」設定因此只影響手機。
 - 圓形螢幕模式把地圖內容收進畫面橢圓的內接矩形，是尚未經實車校正的估計。

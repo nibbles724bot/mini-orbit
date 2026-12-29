@@ -7,7 +7,7 @@ struct LaneRow: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(hint.lanes.enumerated()), id: \.offset) { _, lane in
-                Image(systemName: Self.symbol(lane.direction))
+                Image(systemName: lane.symbol)
                     .font(.system(size: 20, weight: .bold))
                     .frame(maxWidth: 44, minHeight: 32)
                     .background(.white.opacity(lane.isRecommended ? 0.25 : 0), in: RoundedRectangle(cornerRadius: 8))
@@ -16,8 +16,10 @@ struct LaneRow: View {
             Spacer(minLength: 0)
         }
     }
+}
 
-    private static func symbol(_ direction: String) -> String {
+extension LaneHint.Lane {
+    var symbol: String {
         switch direction {
         case "left", "sharp_left": "arrow.turn.up.left"
         case "right", "sharp_right": "arrow.turn.up.right"

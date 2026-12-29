@@ -250,6 +250,10 @@ extension CarPlayMapController: @preconcurrency CPMapTemplateDelegate {
         navigation.start(simulated: false)
     }
 
+    func mapTemplate(_ template: CPMapTemplate, displayStyleFor maneuver: CPManeuver) -> CPManeuverDisplayStyle {
+        maneuver === manager.laneManeuver ? .symbolOnly : []
+    }
+
     func mapTemplate(_ template: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
         let step = 80.0
         var offset = CGSize.zero

@@ -65,6 +65,65 @@ final class CarPlayTests: XCTestCase {
         XCTAssertNil(manager.session)
     }
 
+    func testLanesAndSignalNumber() async throws {
+        let way = RoadWay(
+            nodes: [1, 2, 3],
+            coordinates: [0, 1700, 2000].map { Fixture.point(north: $0, east: 0) },
+            forwardLimit: 50, backwardLimit: 50, isOneway: false, layer: 0,
+            forwardLanes: RoadLane.parse("left|through|through|right")
+        )
+        let network = RoadNetwork(ways: [way], signals: [
+            2: Fixture.point(north: 1700, east: 0), 3: Fixture.point(north: 2000, east: 0),
+        ])
+        let navigation = NavigationSession(
+            location: location,
+            router: FakeRouter([[Fixture.route()]]),
+            voice: FakeVoice(),
+            road: RoadGuide(provider: FixedRoads(result: network), cameras: FakeCameras(items: []))
+        )
+        let controller = CarPlayMapController(interface: nil, navigation: navigation, location: location, favorites: FavoritesStore(defaults: Fixture.defaults()))
+        let manager = CarPlayNavigationManager(template: controller.template, navigation: navigation)
+        location.publish(Fixture.fix(north: 0, east: 0))
+        navigation.plan(to: place)
+        try await wait { navigation.phase == .preview }
+        navigation.start(simulated: false)
+        manager.update()
+        XCTAssertNil(manager.laneManeuver)
+        try await wait { navigation.road.limit != nil }
+
+        drive(north: 1500, east: 0, time: 1)
+        manager.update()
+        XCTAssertEqual(manager.maneuver?.instructionVariants, ["在第 2 個紅綠燈，右轉", "右轉"])
+        let lanes = try XCTUnwrap(manager.laneManeuver)
+        XCTAssertTrue(manager.session?.upcomingManeuvers.dropFirst().first === lanes)
+        XCTAssertTrue(lanes.instructionVariants.isEmpty)
+        XCTAssertEqual(lanes.symbolSet?.darkContentImage.size, LaneImage.size)
+
+        drive(north: 1750, east: 0, time: 2)
+        manager.update()
+        XCTAssertEqual(manager.maneuver?.instructionVariants.first, "在第 1 個紅綠燈，右轉")
+
+        // 過了路口就收起。
+        drive(north: 2000, east: 100, time: 3)
+        manager.update()
+        XCTAssertNil(manager.laneManeuver)
+        XCTAssertEqual(manager.session?.upcomingManeuvers.count, 1)
+        navigation.stop()
+    }
+
+    func testControllerShowsLanesAsSymbolOnly() throws {
+        // 委派方法是選用的，名稱寫錯時系統不會呼叫，也不會報錯。
+        XCTAssertTrue(CarPlayMapController.instancesRespond(to: #selector(CPMapTemplateDelegate.mapTemplate(_:displayStyleFor:))))
+        let hints = [("left|through|through|right", Turn.right), ("through|through|slight_right|slight_right", .slightRight), ("left|left|through|through|through|through|right", .left)]
+        let images = try hints.map { LaneImage.draw(try XCTUnwrap(LaneHint(RoadLane.parse($0.0), for: $0.1))) }
+        let canvas = CGRect(x: 0, y: 0, width: 140, height: 90)
+        try UIGraphicsImageRenderer(bounds: canvas).image { context in
+            UIColor(red: 0.16, green: 0.36, blue: 0.35, alpha: 1).setFill()
+            context.fill(canvas)
+            for (index, image) in images.enumerated() { image.draw(at: CGPoint(x: 10, y: 8 + 28 * index)) }
+        }.save(as: "carplay-lanes")
+    }
+
     func testControllerMirrorsPhoneState() async throws {
         let navigation = NavigationSession(
             location: location,
