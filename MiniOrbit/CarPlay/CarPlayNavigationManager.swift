@@ -20,7 +20,7 @@ final class CarPlayNavigationManager {
 
     /// 轉彎卡片的內容；相同時只更新距離。
     private struct Content: Equatable {
-        let stepIndex: Int
+        let stepIndex: Int?
         let instruction: String
         let followUp: RouteStep?
         let lanes: LaneHint?
@@ -213,8 +213,7 @@ final class CarPlayNavigationManager {
     /// 只有圖、沒有文字；`CarPlayMapController` 會讓系統以純圖示顯示。
     private static func makeLaneManeuver(_ hint: LaneHint) -> CPManeuver {
         let maneuver = CPManeuver()
-        let image = LaneImage.draw(hint)
-        maneuver.symbolSet = CPImageSet(lightContentImage: image, darkContentImage: image)
+        maneuver.symbolImage = LaneImage.draw(hint)
         maneuver.instructionVariants = []
         return maneuver
     }

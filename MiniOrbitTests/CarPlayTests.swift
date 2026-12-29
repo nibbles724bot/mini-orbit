@@ -97,7 +97,7 @@ final class CarPlayTests: XCTestCase {
         let lanes = try XCTUnwrap(manager.laneManeuver)
         XCTAssertTrue(manager.session?.upcomingManeuvers.dropFirst().first === lanes)
         XCTAssertTrue(lanes.instructionVariants.isEmpty)
-        XCTAssertEqual(lanes.symbolSet?.darkContentImage.size, LaneImage.size)
+        XCTAssertEqual(lanes.symbolImage?.size, LaneImage.size)
 
         drive(north: 1750, east: 0, time: 2)
         manager.update()
