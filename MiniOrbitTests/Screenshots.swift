@@ -1,6 +1,7 @@
 import MapKit
 import UIKit
 import XCTest
+@testable import MiniOrbit
 
 extension UIWindow {
     /// 有指定輸出資料夾時（CI）才存截圖。
