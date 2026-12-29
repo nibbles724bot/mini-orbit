@@ -4,13 +4,18 @@ import XCTest
 extension UIWindow {
     /// 有指定輸出資料夾時（CI）才存截圖。
     func save(as name: String) throws {
-        guard let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
-        let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in
+        try UIGraphicsImageRenderer(bounds: bounds).image { _ in
             drawHierarchy(in: bounds, afterScreenUpdates: true)
-        }
+        }.save(as: name)
+    }
+}
+
+extension UIImage {
+    func save(as name: String) throws {
+        guard let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
         let folder = URL(fileURLWithPath: directory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent("\(name).png"))
+        try XCTUnwrap(pngData()).write(to: folder.appendingPathComponent("\(name).png"))
     }
 }
 
