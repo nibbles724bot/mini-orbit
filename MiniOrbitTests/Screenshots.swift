@@ -1,3 +1,4 @@
+import MapKit
 import UIKit
 import XCTest
 
@@ -26,5 +27,16 @@ extension UIView {
             if let match = subview.firstDescendant(of: type) { return match }
         }
         return nil
+    }
+}
+
+extension MKMapView {
+    /// 視角是否仍跟著車輛，供紀錄判讀。
+    func followState(of vehicle: CLLocationCoordinate2D) -> String {
+        let point = convert(vehicle, toPointTo: self)
+        let views = annotations.compactMap { view(for: $0) }
+        return "偏離 \(Int(camera.centerCoordinate.distance(to: vehicle))) 公尺，距離 \(Int(camera.centerCoordinateDistance))，"
+            + "傾斜 \(Int(camera.pitch))，車輛 (\(Int(point.x)), \(Int(point.y)))，圖層 \(overlays.count)，"
+            + "圖示 \(views.filter { !$0.isHidden && $0.window != nil }.count)/\(annotations.count)"
     }
 }
