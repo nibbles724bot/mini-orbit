@@ -107,8 +107,15 @@ final class InterchangeTests: XCTestCase {
             spoken = voice.spoken.count
             if !hasSaved, distance >= crossing.distance - 250 {
                 hasSaved = true
-                // 等地圖圖磚載入。
-                try await Task.sleep(for: .seconds(6))
+                let view = try XCTUnwrap(window.firstDescendant(of: MKMapView.self))
+                // 等地圖圖磚載入；程式啟動後第一次顯示地圖時特別慢。
+                for _ in 0..<2 {
+                    try await Task.sleep(for: .seconds(6))
+                    let vehicle = try XCTUnwrap(session.vehicle?.coordinate)
+                    log(name, "視角 \(view.followState(of: vehicle))")
+                    // 視角跑掉時，畫面上會沒有車輛與路線。
+                    XCTAssertLessThan(view.camera.centerCoordinate.distance(to: vehicle), 60, name)
+                }
                 try window.save(as: "interchange-\(["穿越": "under", "上國道": "enter", "下國道": "leave"][name] ?? "")")
             }
         }
