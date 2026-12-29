@@ -34,6 +34,7 @@ jobs:
           device=$(xcrun simctl list devices available --json \
             | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid // empty')
           test -n "$device" || { echo "::error::No iPhone simulator available"; exit 1; }
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcodebuild test \
             -project MiniOrbit.xcodeproj \
             -scheme MiniOrbit \
@@ -60,3 +61,33 @@ jobs:
           path: ${{ runner.temp }}/screenshots
           retention-days: 14
           if-no-files-found: ignore
+
+      # 給 Appetize 這類服務在瀏覽器中執行；它們建議使用 ARM 版。
+      - name: Build browser preview
+        run: |
+          set -euo pipefail
+          xcodebuild build -quiet \
+            -project MiniOrbit.xcodeproj \
+            -scheme MiniOrbit \
+            -configuration Release \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/preview" \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO
+          cd "$RUNNER_TEMP/preview/Build/Products/Release-iphonesimulator"
+          lipo -archs MiniOrbit.app/MiniOrbit
+          ditto -c -k --keepParent MiniOrbit.app "$RUNNER_TEMP/MiniOrbit-simulator.zip"
+          # 解開後實際安裝並啟動，確認檔案可用。
+          ditto -x -k "$RUNNER_TEMP/MiniOrbit-simulator.zip" "$RUNNER_TEMP/unpacked"
+          xcrun simctl bootstatus "$DEVICE" -b >/dev/null
+          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/unpacked/MiniOrbit.app"
+          id=$(plutil -extract CFBundleIdentifier raw "$RUNNER_TEMP/unpacked/MiniOrbit.app/Info.plist")
+          xcrun simctl launch "$DEVICE" "$id"
+          sleep 10
+          xcrun simctl spawn "$DEVICE" launchctl list | grep "$id"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/MiniOrbit-simulator.zip
+          # 重新打包會失去執行權限，因此原樣上傳。
+          archive: false
+          retention-days: 14
