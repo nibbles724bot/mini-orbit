@@ -35,13 +35,14 @@ final class ScreenTests: XCTestCase {
         navigation.plan(to: Place(name: "測試終點", address: "", coordinate: Fixture.point(north: 2000, east: 1000)))
         try await Task.sleep(for: .seconds(3))
         XCTAssertEqual(navigation.phase, .preview)
-        XCTAssertEqual(mapView.overlays.count, 2)
+        // 兩條路線，選取的一條另有描邊。
+        XCTAssertEqual(mapView.overlays.count, 3)
         try window.save(as: "preview")
 
         navigation.start(simulated: true)
         try await Task.sleep(for: .seconds(5))
         XCTAssertEqual(navigation.phase, .navigating)
-        XCTAssertEqual(mapView.overlays.count, 1)
+        XCTAssertEqual(mapView.overlays.count, 2)
         XCTAssertFalse(mapView.showsUserLocation)
         XCTAssertEqual(map.tracking, .heading)
         XCTAssertEqual(map.dimension, .tilted)
@@ -57,15 +58,18 @@ final class ScreenTests: XCTestCase {
         defer { AppSettings.shared.theme = theme }
         AppSettings.shared.theme = .sport
         try await Task.sleep(for: .seconds(2))
-        let line = try XCTUnwrap(mapView.overlays.first)
+        let line = try XCTUnwrap(mapView.overlays.last)
         let renderer = try XCTUnwrap(mapView.renderer(for: line) as? MKPolylineRenderer)
         XCTAssertEqual(renderer.strokeColor, Palette.sport.route)
         try window.save(as: "driving-sport")
 
         window.traitOverrides.verticalSizeClass = .compact
         window.frame = CGRect(x: 0, y: 0, width: 844, height: 390)
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: .seconds(3))
         try window.save(as: "driving-landscape")
+        // 車輛要在左側面板以外的區域。
+        let current = try XCTUnwrap(location.current?.coordinate)
+        XCTAssertGreaterThan(mapView.convert(current, toPointTo: mapView).x, mapView.layoutMargins.left + 40)
 
         navigation.stop()
         try await Task.sleep(for: .seconds(1))

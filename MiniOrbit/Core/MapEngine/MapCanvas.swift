@@ -90,6 +90,8 @@ struct MapCanvas: UIViewRepresentable {
     let focus: MapModel.FocusRequest?
     let routes: [RoutePlan]
     let selectedRouteID: RoutePlan.ID?
+    /// 下一個轉彎在選取路線上的里程。
+    let arrowPosition: Double?
     let signals: [RoadSignal]
     let cameras: [RouteCamera]
     /// 導航中的車輛位置；nil 時顯示系統的使用者位置。
@@ -120,7 +122,8 @@ struct MapCanvas: UIViewRepresentable {
         // 讓指南針與 MapKit 法律標示避開搜尋列及地點卡片。
         let isDriving = vehicle != nil
         let margins = layout.margins(isDriving: isDriving, hasSelection: selection != nil, height: view.bounds.height)
-        if view.layoutMargins != margins { view.layoutMargins = margins }
+        let marginsChanged = view.layoutMargins != margins
+        if marginsChanged { view.layoutMargins = margins }
         // 行駛時定位鈕已能切換方向，指南針與比例尺只會擋住道路。
         view.showsCompass = !isDriving
         view.showsScale = !isDriving
@@ -131,9 +134,12 @@ struct MapCanvas: UIViewRepresentable {
         coordinator.apply(detail: detail, showsTraffic: showsTraffic, isDriving: isDriving, to: view)
         coordinator.apply(places: places, to: view)
         coordinator.apply(routes: routes, selected: selectedRouteID, to: view)
+        coordinator.apply(arrow: arrowPosition, on: routes.first { $0.id == selectedRouteID }, to: view)
         coordinator.apply(signals: signals, to: view)
         coordinator.apply(cameras: cameras, to: view)
         coordinator.apply(vehicle: vehicle, to: view)
+        // 轉向或面板改變後立即重新對準，不等下一次定位。
+        if marginsChanged { coordinator.followVehicle(on: view) }
         coordinator.apply(tracking: tracking, to: view)
         // 省電時暫時改為平面，恢復後回到使用者選擇的模式。
         coordinator.apply(dimension: detail == .full ? dimension : .flat, to: view)
@@ -164,6 +170,8 @@ struct MapCanvas: UIViewRepresentable {
         private var appliedCameras: [RouteCamera] = []
         private var appliedRoutes: [RoutePlan.ID] = []
         private var appliedRouteID: RoutePlan.ID?
+        private var appliedArrow: Double?
+        private var arrowCoordinate: CLLocationCoordinate2D?
         private var vehicle: VehicleAnnotation?
         private var followScale = 1.0
 
@@ -285,13 +293,36 @@ struct MapCanvas: UIViewRepresentable {
             appliedRoutes = routes.map(\.id)
             appliedRouteID = selected
             view.removeOverlays(view.overlays)
+            appliedArrow = nil
+            arrowCoordinate = nil
             // 選取的路線最後加入，才會疊在其他路線上面。
             let ordered = routes.filter { $0.id != selected } + routes.filter { $0.id == selected }
             for route in ordered {
                 let coordinates = route.geometry.coordinates
+                if route.id == selected {
+                    let casing = RouteLine(coordinates: coordinates, count: coordinates.count)
+                    casing.style = .casing
+                    view.addOverlay(casing, level: .aboveRoads)
+                }
                 let line = RouteLine(coordinates: coordinates, count: coordinates.count)
-                line.isSelected = route.id == selected
+                line.style = route.id == selected ? .selected : .alternate
                 view.addOverlay(line, level: .aboveRoads)
+            }
+        }
+
+        func apply(arrow position: Double?, on route: RoutePlan?, to view: MKMapView) {
+            guard position != appliedArrow else { return }
+            appliedArrow = position
+            arrowCoordinate = position.flatMap { route?.geometry.coordinate(at: $0) }
+            view.removeOverlays(view.overlays.filter { $0 is ArrowLine })
+            guard let position, let route else { return }
+            let lines = ManeuverArrow.lines(on: route.geometry, at: position)
+                .map { MKPolyline(coordinates: $0, count: $0.count) }
+            guard !lines.isEmpty else { return }
+            for isCasing in [true, false] {
+                let arrow = ArrowLine(lines)
+                arrow.isCasing = isCasing
+                view.addOverlay(arrow, level: .aboveRoads)
             }
         }
 
@@ -342,16 +373,20 @@ struct MapCanvas: UIViewRepresentable {
             }
         }
 
-        private func followVehicle(on view: MKMapView) {
+        func followVehicle(on view: MKMapView) {
             guard isFollowingVehicle, let vehicle else { return }
             view.setCamera(vehicleCamera(vehicle), animated: true)
         }
 
         private func vehicleCamera(_ vehicle: VehicleAnnotation) -> MKMapCamera {
-            MKMapCamera(
+            let distanceToTurn = arrowCoordinate.map { vehicle.coordinate.distance(to: $0) }
+            return MKMapCamera(
                 lookingAtCenter: vehicle.coordinate,
-                fromDistance: (appliedDimension == .tilted ? 700 : 1200) * followScale,
-                pitch: appliedDimension.pitch,
+                fromDistance: (appliedDimension == .tilted ? 700 : 1200) * followScale * DrivingZoom.scale(
+                    speed: vehicle.location.speed,
+                    distanceToTurn: distanceToTurn
+                ),
+                pitch: appliedDimension == .tilted ? DrivingZoom.pitch(distanceToTurn: distanceToTurn) : 0,
                 heading: appliedTracking == .heading ? vehicle.course : 0
             )
         }
@@ -445,10 +480,27 @@ struct MapCanvas: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let arrow = overlay as? ArrowLine {
+                let renderer = MKMultiPolylineRenderer(multiPolyline: arrow)
+                renderer.strokeColor = arrow.isCasing ? theme.palette.banner : .white
+                renderer.lineWidth = arrow.isCasing ? 13 : 7
+                renderer.lineCap = .round
+                renderer.lineJoin = .round
+                return renderer
+            }
             guard let line = overlay as? RouteLine else { return MKOverlayRenderer(overlay: overlay) }
             let renderer = MKPolylineRenderer(polyline: line)
-            renderer.strokeColor = line.isSelected ? theme.palette.route : theme.palette.alternateRoute
-            renderer.lineWidth = line.isSelected ? 8 : 6
+            switch line.style {
+            case .casing:
+                renderer.strokeColor = theme.palette.banner
+                renderer.lineWidth = 13
+            case .selected:
+                renderer.strokeColor = theme.palette.route
+                renderer.lineWidth = 9
+            case .alternate:
+                renderer.strokeColor = theme.palette.alternateRoute
+                renderer.lineWidth = 6
+            }
             renderer.lineCap = .round
             renderer.lineJoin = .round
             return renderer
@@ -505,8 +557,40 @@ struct MapCanvas: UIViewRepresentable {
     }
 }
 
+/// 車速快時拉遠看前方，接近轉彎時拉近看清楚路口。
+enum DrivingZoom {
+    static func scale(speed: Double, distanceToTurn: Double?) -> Double {
+        // 時速約 45 公里起開始拉遠，約 110 公里時最遠。
+        let extra = min(max((speed - 12.5) / 18, 0), 1) * 0.9
+        return max(1 + extra * ease(distanceToTurn), turnFit(distanceToTurn))
+    }
+
+    /// 路口接近時，拉遠到轉彎箭頭落在橫幅下方，再隨距離縮短而放大。
+    private static func turnFit(_ distance: Double?) -> Double {
+        guard let distance else { return 1 }
+        let fit = min(max((distance + 35) / 95, 1), 1.6)
+        // 200 公尺外路口本來就在畫面外，逐漸回到一般比例。
+        return 1 + (fit - 1) * min(max((400 - distance) / 200, 0), 1)
+    }
+
+    /// 傾斜越大，大樓越會擋住路線，而 MapKit 無法隱藏大樓；接近轉彎時改為近乎俯視。
+    static func pitch(distanceToTurn: Double?) -> Double {
+        25 + 20 * ease(distanceToTurn)
+    }
+
+    /// 500 公尺外為 1，到 150 公尺內漸變為 0。
+    private static func ease(_ distance: Double?) -> Double {
+        distance.map { min(max(($0 - 150) / 350, 0), 1) } ?? 1
+    }
+}
+
 private final class RouteLine: MKPolyline {
-    var isSelected = false
+    enum Style { case casing, selected, alternate }
+    var style = Style.alternate
+}
+
+private final class ArrowLine: MKMultiPolyline {
+    var isCasing = false
 }
 
 private final class VehicleAnnotation: NSObject, MKAnnotation {

@@ -65,7 +65,7 @@ struct SavedRoute: Codable, Identifiable, Equatable {
             geometry: geometry,
             steps: steps.map {
                 RouteStep(
-                    instruction: $0.instruction,
+                    instruction: InstructionText.cleaned($0.instruction),
                     position: $0.position,
                     turn: Turn(geometry: geometry, at: $0.position, instruction: $0.instruction)
                 )

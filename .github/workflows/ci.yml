@@ -20,10 +20,11 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15
-    timeout-minutes: 30
+    # Apple 晶片的機器常排不到，因此用 Intel 版；要改回來就寫 macos-15。
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build and test
         run: |
@@ -42,7 +43,17 @@ jobs:
           # TEST_RUNNER_ 開頭的變數會去掉前綴後傳給測試。
           TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
 
-      - uses: actions/upload-artifact@v4
+      # 縮小後輸出到紀錄，不必下載附件也能檢查畫面。
+      - name: Print screenshots
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/screenshots" 2>/dev/null || exit 0
+          for file in *.png; do
+            sips -Z 900 -s format jpeg -s formatOptions 45 "$file" --out "$RUNNER_TEMP/shot.jpg" >/dev/null
+            base64 -b 2000 -i "$RUNNER_TEMP/shot.jpg" | sed "s/^/SHOT ${file%.png} /"
+          done
+
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots

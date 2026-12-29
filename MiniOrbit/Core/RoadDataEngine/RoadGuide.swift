@@ -106,6 +106,22 @@ final class RoadGuide {
         loadIfNeeded()
     }
 
+    /// 轉彎或叉路前的車道提示；圖資沒有標示時為 nil。
+    func laneHint(at position: Double, for turn: Turn) -> LaneHint? {
+        // 標線畫在路口前的一段，太靠近路口的取樣可能已算進下一條路。
+        let zone = features[level]?.laneZones.last {
+            $0.range.lowerBound <= position - 20 && $0.range.upperBound >= position - 45
+        }
+        return zone.flatMap { LaneHint($0.lanes, for: turn) }
+    }
+
+    /// 轉彎處若有紅綠燈，回傳它是前方第幾個。
+    func signalNumber(at position: Double) -> Int? {
+        let ahead = signals.filter { $0.position > progress && $0.position <= position + 35 }
+        guard let last = ahead.last, last.position >= position - 35 else { return nil }
+        return ahead.count
+    }
+
     /// 進入提醒範圍時回傳要播報的內容，同一支只會有一次。
     func takeCameraAlert() -> String? {
         guard let nextCamera, !announced.contains(nextCamera.camera) else { return nil }
@@ -233,6 +249,7 @@ final class RoadGuide {
                 merged.zones += section.zones
                 merged.signals += section.signals
                 merged.forks += section.forks
+                merged.laneZones += section.laneZones
                 merged.stacked += section.stacked
                 merged.elevated += section.elevated
                 merged.ground += section.ground

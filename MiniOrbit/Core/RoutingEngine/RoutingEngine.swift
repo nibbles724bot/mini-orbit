@@ -43,7 +43,7 @@ extension RoutePlan {
                 if let last = coordinates.last { length += last.distance(to: coordinate) }
                 coordinates.append(coordinate)
             }
-            maneuvers.append((step.instructions, length))
+            maneuvers.append((InstructionText.cleaned(step.instructions), length))
         }
         if coordinates.count < 2 { coordinates = route.polyline.coordinates }
 

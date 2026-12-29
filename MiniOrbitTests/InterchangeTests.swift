@@ -93,7 +93,9 @@ final class InterchangeTests: XCTestCase {
             publish(distance, Double(index) + 2)
             XCTAssertEqual(session.phase, .navigating, "\(name) \(Int(distance))")
             if let limit = road.limit { limits.append(limit) }
-            let state = "速限 \(road.limit.map(String.init) ?? "無")\(road.isLimitEstimated ? " 推定" : "")\(road.isStacked ? " 分不清上下層" : "")"
+            let lanes = session.laneHint?.lanes.map { $0.isRecommended ? "●" : "○" }.joined()
+            let signal = session.signalNumber.map { " 第 \($0) 個紅綠燈" } ?? ""
+            let state = "速限 \(road.limit.map(String.init) ?? "無")\(road.isLimitEstimated ? " 推定" : "")\(road.isStacked ? " 分不清上下層" : "")\(lanes.map { " 車道 \($0)" } ?? "")\(signal)"
             if state != shown {
                 shown = state
                 log(name, "\(Int(distance)) \(state)")

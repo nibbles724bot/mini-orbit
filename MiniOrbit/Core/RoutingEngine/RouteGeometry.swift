@@ -139,6 +139,14 @@ extension CLLocationCoordinate2D {
         return (atan2(x, y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
     }
 
+    func moved(by meters: Double, bearing: Double) -> CLLocationCoordinate2D {
+        let angle = bearing * .pi / 180
+        return CLLocationCoordinate2D(
+            latitude: latitude + meters * cos(angle) / Self.metersPerDegree,
+            longitude: longitude + meters * sin(angle) / (Self.metersPerDegree * cos(latitude * .pi / 180))
+        )
+    }
+
     func interpolated(to other: CLLocationCoordinate2D, fraction: Double) -> CLLocationCoordinate2D {
         CLLocationCoordinate2D(
             latitude: latitude + (other.latitude - latitude) * fraction,

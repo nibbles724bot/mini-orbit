@@ -104,6 +104,8 @@ struct TripPanel: View {
     }
 
     private func arrival(_ guidance: Guidance) -> String {
-        Date.now.addingTimeInterval(guidance.remainingTime).formatted(date: .omitted, time: .shortened)
+        // 省略「清晨」「上午」，數字才能更大更好讀。
+        Date.now.addingTimeInterval(guidance.remainingTime)
+            .formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
     }
 }
