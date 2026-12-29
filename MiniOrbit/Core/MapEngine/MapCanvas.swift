@@ -122,7 +122,8 @@ struct MapCanvas: UIViewRepresentable {
         // 讓指南針與 MapKit 法律標示避開搜尋列及地點卡片。
         let isDriving = vehicle != nil
         let margins = layout.margins(isDriving: isDriving, hasSelection: selection != nil, height: view.bounds.height)
-        if view.layoutMargins != margins { view.layoutMargins = margins }
+        let marginsChanged = view.layoutMargins != margins
+        if marginsChanged { view.layoutMargins = margins }
         // 行駛時定位鈕已能切換方向，指南針與比例尺只會擋住道路。
         view.showsCompass = !isDriving
         view.showsScale = !isDriving
@@ -137,6 +138,8 @@ struct MapCanvas: UIViewRepresentable {
         coordinator.apply(signals: signals, to: view)
         coordinator.apply(cameras: cameras, to: view)
         coordinator.apply(vehicle: vehicle, to: view)
+        // 轉向或面板改變後立即重新對準，不等下一次定位。
+        if marginsChanged { coordinator.followVehicle(on: view) }
         coordinator.apply(tracking: tracking, to: view)
         // 省電時暫時改為平面，恢復後回到使用者選擇的模式。
         coordinator.apply(dimension: detail == .full ? dimension : .flat, to: view)
@@ -370,7 +373,7 @@ struct MapCanvas: UIViewRepresentable {
             }
         }
 
-        private func followVehicle(on view: MKMapView) {
+        func followVehicle(on view: MKMapView) {
             guard isFollowingVehicle, let vehicle else { return }
             view.setCamera(vehicleCamera(vehicle), animated: true)
         }
@@ -559,7 +562,15 @@ enum DrivingZoom {
     static func scale(speed: Double, distanceToTurn: Double?) -> Double {
         // 時速約 45 公里起開始拉遠，約 110 公里時最遠。
         let extra = min(max((speed - 12.5) / 18, 0), 1) * 0.9
-        return 1 + extra * ease(distanceToTurn)
+        return max(1 + extra * ease(distanceToTurn), turnFit(distanceToTurn))
+    }
+
+    /// 路口接近時，拉遠到轉彎箭頭落在橫幅下方，再隨距離縮短而放大。
+    private static func turnFit(_ distance: Double?) -> Double {
+        guard let distance else { return 1 }
+        let fit = min(max((distance + 35) / 95, 1), 1.6)
+        // 200 公尺外路口本來就在畫面外，逐漸回到一般比例。
+        return 1 + (fit - 1) * min(max((400 - distance) / 200, 0), 1)
     }
 
     /// 傾斜越大，大樓越會擋住路線，而 MapKit 無法隱藏大樓；接近轉彎時改為近乎俯視。

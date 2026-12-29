@@ -65,8 +65,11 @@ final class ScreenTests: XCTestCase {
 
         window.traitOverrides.verticalSizeClass = .compact
         window.frame = CGRect(x: 0, y: 0, width: 844, height: 390)
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: .seconds(3))
         try window.save(as: "driving-landscape")
+        // 車輛要在左側面板以外的區域。
+        let current = try XCTUnwrap(location.current?.coordinate)
+        XCTAssertGreaterThan(mapView.convert(current, toPointTo: mapView).x, mapView.layoutMargins.left + 40)
 
         navigation.stop()
         try await Task.sleep(for: .seconds(1))

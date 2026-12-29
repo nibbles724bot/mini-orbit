@@ -218,7 +218,9 @@ final class NavigationTrackerTests: XCTestCase {
         XCTAssertEqual(SpokenText.string("國中路右轉"), "國中路右轉")
         XCTAssertEqual(DrivingZoom.scale(speed: 10, distanceToTurn: nil), 1)
         XCTAssertGreaterThan(DrivingZoom.scale(speed: 30, distanceToTurn: nil), 1.8)
-        XCTAssertEqual(DrivingZoom.scale(speed: 30, distanceToTurn: 100), 1)
+        XCTAssertEqual(DrivingZoom.scale(speed: 30, distanceToTurn: 40), 1)
+        XCTAssertEqual(DrivingZoom.scale(speed: 10, distanceToTurn: 90), 125.0 / 95, accuracy: 0.001)
+        XCTAssertEqual(DrivingZoom.scale(speed: 10, distanceToTurn: 450), 1)
         XCTAssertEqual(DrivingZoom.pitch(distanceToTurn: nil), 45)
         XCTAssertEqual(DrivingZoom.pitch(distanceToTurn: 100), 25)
     }
